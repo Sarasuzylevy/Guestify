@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="UTF-8"><title>Guestify</title></head>
+<body>
+  <h1>Guestify - Infrastructure opérationnelle</h1>
+  <button onclick="fetch('http://localhost:8000/').then(r=>r.json()).then(d=>document.getElementById('res').innerText=d.status)">
+    Tester le Backend
+  </button>
+  <p id="res"></p>
+</body>
+</html>
