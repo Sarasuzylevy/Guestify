@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 const SERVER_URL = 'http://localhost:8000';
 
@@ -9,6 +9,22 @@ function App() {
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [loggedInUser, setLoggedInUser] = useState(null);
+  const [services, setServices] = useState([]);
+  const [servicesError, setServicesError] = useState('');
+
+  useEffect(() => {
+    if (!loggedInUser) return;
+    fetch(`${SERVER_URL}/api/services`)
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then((data) => {
+        setServices(data.services);
+        setServicesError('');
+      })
+      .catch(() => setServicesError('Unable to load the wedding services.'));
+  }, [loggedInUser]);
 
   const handleSubmit = async () => {
     if (!email || !password) {
@@ -48,6 +64,18 @@ function App() {
         <div style={styles.card}>
           <h1 style={styles.title}>Welcome!</h1>
           <p style={{ textAlign: 'center', color: '#555' }}>{loggedInUser}</p>
+
+          <h2 style={styles.subtitle}>Wedding services</h2>
+          {servicesError ? (
+            <p style={{ color: 'crimson', textAlign: 'center' }}>{servicesError}</p>
+          ) : (
+            <ul style={styles.list}>
+              {services.map((service) => (
+                <li key={service.id} style={styles.listItem}>{service.name}</li>
+              ))}
+            </ul>
+          )}
+
           <button
             style={styles.button}
             onClick={() => {
@@ -137,6 +165,26 @@ const styles = {
     textAlign: 'center',
     color: '#1a1a2e',
     marginBottom: '8px'
+  },
+  subtitle: {
+    fontSize: '18px',
+    color: '#1a1a2e',
+    margin: '8px 0 0'
+  },
+  list: {
+    listStyle: 'none',
+    padding: 0,
+    margin: 0,
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px'
+  },
+  listItem: {
+    background: '#eef2ff',
+    color: '#3730a3',
+    padding: '6px 12px',
+    borderRadius: '999px',
+    fontSize: '14px'
   },
   input: {
     padding: '12px',
