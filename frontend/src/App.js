@@ -12,7 +12,7 @@ function App() {
 
   const handleSubmit = async () => {
     if (!email || !password) {
-      setMessage("Merci de remplir l'e-mail et le mot de passe.");
+      setMessage('Please enter both email and password.');
       setIsError(true);
       return;
     }
@@ -33,11 +33,11 @@ function App() {
           setLoggedInUser(email);
         }
       } else {
-        setMessage(data.detail || 'Une erreur est survenue.');
+        setMessage(data.detail || 'An error occurred.');
         setIsError(true);
       }
     } catch (err) {
-      setMessage('Impossible de se connecter au serveur.');
+      setMessage('Unable to connect to the server.');
       setIsError(true);
     }
   };
@@ -46,7 +46,7 @@ function App() {
     return (
       <div style={styles.container}>
         <div style={styles.card}>
-          <h1 style={styles.title}>Bienvenue !</h1>
+          <h1 style={styles.title}>Welcome!</h1>
           <p style={{ textAlign: 'center', color: '#555' }}>{loggedInUser}</p>
           <button
             style={styles.button}
@@ -57,7 +57,7 @@ function App() {
               setMessage('');
             }}
           >
-            Se déconnecter
+            Log out
           </button>
         </div>
       </div>
@@ -68,13 +68,13 @@ function App() {
     <div style={styles.container}>
       <div style={styles.card}>
         <h1 style={styles.title}>
-          {mode === 'login' ? 'Connexion' : 'Inscription'}
+          {mode === 'login' ? 'Log In' : 'Sign Up'}
         </h1>
 
         <input
           style={styles.input}
           type="email"
-          placeholder="Adresse e-mail"
+          placeholder="Email address"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
@@ -82,13 +82,13 @@ function App() {
         <input
           style={styles.input}
           type="password"
-          placeholder="Mot de passe"
+          placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
 
         <button style={styles.button} onClick={handleSubmit}>
-          {mode === 'login' ? 'Se connecter' : "S'inscrire"}
+          {mode === 'login' ? 'Log in' : 'Sign up'}
         </button>
 
         {message && (
@@ -98,7 +98,7 @@ function App() {
         )}
 
         <p style={{ textAlign: 'center', marginTop: 16, color: '#666' }}>
-          {mode === 'login' ? 'Pas encore de compte ? ' : 'Déjà inscrit ? '}
+          {mode === 'login' ? "Don't have an account yet? " : 'Already registered? '}
           <span
             style={{ color: '#4f46e5', cursor: 'pointer', textDecoration: 'underline' }}
             onClick={() => {
@@ -106,7 +106,7 @@ function App() {
               setMessage('');
             }}
           >
-            {mode === 'login' ? "S'inscrire ici" : 'Se connecter ici'}
+            {mode === 'login' ? 'Sign up here' : 'Log in here'}
           </span>
         </p>
       </div>
