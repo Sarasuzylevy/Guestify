@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guestify — Connexion & Inscription</title>
+  <title>Guestify — Log In & Sign Up</title>
   <style>
     body {
       font-family: Arial, sans-serif;
@@ -64,12 +64,12 @@
 </head>
 <body>
   <div class="card" id="auth-box">
-    <h1 id="title">Connexion</h1>
-    <input id="email" type="email" placeholder="Adresse e-mail" required />
-    <input id="password" type="password" placeholder="Mot de passe" required />
-    <button id="submit-btn" type="button">Se connecter</button>
+    <h1 id="title">Log In</h1>
+    <input id="email" type="email" placeholder="Email address" required />
+    <input id="password" type="password" placeholder="Password" required />
+    <button id="submit-btn" type="button">Log in</button>
     <div class="msg" id="message"></div>
-    <div class="switch" id="switch-mode">Pas encore de compte ? S'inscrire</div>
+    <div class="switch" id="switch-mode">Don't have an account yet? Sign up</div>
   </div>
 
   <script>
@@ -85,12 +85,12 @@
 
     switchEl.addEventListener("click", () => {
       mode = mode === "login" ? "register" : "login";
-      titleEl.textContent = mode === "login" ? "Connexion" : "Inscription";
-      submitBtn.textContent = mode === "login" ? "Se connecter" : "S'inscrire";
+      titleEl.textContent = mode === "login" ? "Log In" : "Sign Up";
+      submitBtn.textContent = mode === "login" ? "Log in" : "Sign up";
       switchEl.textContent =
         mode === "login"
-          ? "Pas encore de compte ? S'inscrire"
-          : "Déjà un compte ? Se connecter";
+          ? "Don't have an account yet? Sign up"
+          : "Already have an account? Log in";
       messageEl.textContent = "";
     });
 
@@ -99,7 +99,7 @@
       const password = passwordEl.value;
       if (!email || !password) {
         messageEl.style.color = "crimson";
-        messageEl.textContent = "Merci de remplir l'e-mail et le mot de passe.";
+        messageEl.textContent = "Please fill in your email and password.";
         return;
       }
 
@@ -113,14 +113,14 @@
         const data = await res.json();
         if (res.ok) {
           messageEl.style.color = "seagreen";
-          messageEl.textContent = data.message || "Succès !";
+          messageEl.textContent = data.message || "Success!";
         } else {
           messageEl.style.color = "crimson";
-          messageEl.textContent = data.detail || "Erreur.";
+          messageEl.textContent = data.detail || "Error.";
         }
       } catch (e) {
         messageEl.style.color = "crimson";
-        messageEl.textContent = "Impossible de contacter le serveur.";
+        messageEl.textContent = "Unable to connect to the server.";
       }
     });
   </script>
