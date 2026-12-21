@@ -66,9 +66,13 @@ def login(credentials: UserCredentials):
         raise HTTPException(status_code=401, detail="E-mail ou mot de passe incorrect")
 
     user = result.data[0]
+    password_hash = user.get("password_hash")
+    if not password_hash:
+        raise HTTPException(status_code=401, detail="E-mail ou mot de passe incorrect")
+
     password_matches = bcrypt.checkpw(
         password.encode("utf-8"),
-        user["password_hash"].encode("utf-8"),
+        password_hash.encode("utf-8"),
     )
     if not password_matches:
         raise HTTPException(status_code=401, detail="E-mail ou mot de passe incorrect")
