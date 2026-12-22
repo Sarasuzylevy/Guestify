@@ -1,4 +1,5 @@
 ﻿import os
+from typing import Literal
 import bcrypt
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -29,6 +30,11 @@ supabase: Client = create_client(supabase_url, supabase_key)
 class UserCredentials(BaseModel):
     email: str
     password: str
+
+
+class RsvpUpdate(BaseModel):
+    user_id: str | int
+    status: Literal["yes", "no", "maybe"]
 
 
 @app.get("/")
@@ -73,4 +79,30 @@ def login(credentials: UserCredentials):
     if not password_matches:
         raise HTTPException(status_code=401, detail="E-mail ou mot de passe incorrect")
 
-    return {"message": f"Connexion réussie pour {email}", "user_id": user["id"]}
+    return {
+        "message": f"Connexion réussie pour {email}",
+        "user_id": user["id"],
+        "rsvp_status": user.get("rsvp_status"),
+    }
+
+
+@app.patch("/api/rsvp")
+def update_rsvp(payload: RsvpUpdate):
+    try:
+        result = (
+            supabase.table("users")
+            .update({"rsvp_status": payload.status})
+            .eq("id", payload.user_id)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to update RSVP: {exc}")
+
+    if not result.data:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return {
+        "message": f"RSVP updated to '{payload.status}'",
+        "user_id": payload.user_id,
+        "rsvp_status": payload.status,
+    }
