@@ -1,16 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { readAuthSession, writeAuthSession } from './auth/authStorage';
+import { loginWithEmailPassword } from './auth/signInClient';
+import { getFriendlyAuthError } from './auth/authErrors';
+import { clearClientSession } from './auth/logout';
 
-const SERVER_URL = 'http://localhost:8000';
-const AUTH_STORAGE_KEY = 'guestify_auth';
-
-function readStoredAuth() {
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
+const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
 function App() {
   const [mode, setMode] = useState('login');
@@ -19,36 +13,53 @@ function App() {
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [auth, setAuth] = useState(() => readStoredAuth());
+  const [auth, setAuth] = useState(() => readAuthSession());
 
   useEffect(() => {
-    try {
-      if (auth) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
-      } else {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-      }
-    } catch {
-      // מתעלם משגיאות אחסון מקומיות בסביבות מוגבלות
-    }
+    writeAuthSession(auth);
   }, [auth]);
+
+  const handleLogout = () => {
+    clearClientSession(setAuth);
+    setEmail('');
+    setPassword('');
+    setMessage('');
+    setIsError(false);
+    setMode('login');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !password) {
-      setMessage('Please enter both email and password.');
+      setMessage(getFriendlyAuthError(400, 'Please enter both email and password.'));
       setIsError(true);
       return;
     }
 
-    const endpoint = mode === 'login' ? '/api/login' : '/api/register';
     setIsSubmitting(true);
     setMessage('');
 
+    if (mode === 'login') {
+      const result = await loginWithEmailPassword(normalizedEmail, password);
+      if (!result.ok) {
+        setMessage(getFriendlyAuthError(401, result.error));
+        setIsError(true);
+        setIsSubmitting(false);
+        return;
+      }
+
+      setAuth(result.session);
+      setMessage('Login successful');
+      setIsError(false);
+      setPassword('');
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
-      const response = await fetch(`${SERVER_URL}${endpoint}`, {
+      const response = await fetch(`${SERVER_URL}/api/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: normalizedEmail, password }),
@@ -57,21 +68,14 @@ function App() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setMessage(data.detail || 'An error occurred.');
+        setMessage(getFriendlyAuthError(response.status, data.detail));
         setIsError(true);
         return;
       }
 
-      setMessage(data.message || 'Success');
+      setMessage(data.message || 'Registration successful');
       setIsError(false);
-
-      if (mode === 'login') {
-        setAuth({
-          email: normalizedEmail,
-          userId: data.user_id ?? null,
-        });
-        setPassword('');
-      }
+      setPassword('');
     } catch {
       setMessage('Unable to connect to the server.');
       setIsError(true);
@@ -80,84 +84,74 @@ function App() {
     }
   };
 
-  if (auth) {
+  if (!auth?.email) {
     return (
       <div style={styles.container}>
-        <div style={styles.card}>
-          <h1 style={styles.title}>Welcome!</h1>
-          <p style={{ textAlign: 'center', color: '#555' }}>{auth.email}</p>
-          <button
-            type="button"
-            style={styles.button}
-            onClick={() => {
-              setAuth(null);
-              setEmail('');
-              setPassword('');
-              setMessage('');
-              setIsError(false);
-            }}
-          >
-            Log out
+        <form style={styles.card} onSubmit={handleSubmit}>
+          <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
+
+          <input
+            style={styles.input}
+            type="email"
+            autoComplete="email"
+            placeholder="Email address"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+
+          <input
+            style={styles.input}
+            type="password"
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+
+          <button type="submit" style={styles.button} disabled={isSubmitting}>
+            {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
           </button>
-        </div>
+
+          {message && (
+            <p
+              role="alert"
+              style={{
+                color: isError ? 'crimson' : 'seagreen',
+                textAlign: 'center',
+                marginTop: 12,
+              }}
+            >
+              {message}
+            </p>
+          )}
+
+          <p style={{ textAlign: 'center', marginTop: 16, color: '#666' }}>
+            {mode === 'login' ? "Don't have an account yet? " : 'Already registered? '}
+            <span
+              style={{ color: '#4f46e5', cursor: 'pointer', textDecoration: 'underline' }}
+              onClick={() => {
+                setMode(mode === 'login' ? 'register' : 'login');
+                setMessage('');
+                setIsError(false);
+              }}
+            >
+              {mode === 'login' ? 'Sign up here' : 'Log in here'}
+            </span>
+          </p>
+        </form>
       </div>
     );
   }
 
   return (
     <div style={styles.container}>
-      <form style={styles.card} onSubmit={handleSubmit}>
-        <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
-
-        <input
-          style={styles.input}
-          type="email"
-          autoComplete="email"
-          placeholder="Email address"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-
-        <input
-          style={styles.input}
-          type="password"
-          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-
-        <button type="submit" style={styles.button} disabled={isSubmitting}>
-          {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
+      <div style={styles.card}>
+        <h1 style={styles.title}>Welcome!</h1>
+        <p style={{ textAlign: 'center', color: '#555' }}>{auth.email}</p>
+        <button type="button" style={styles.button} onClick={handleLogout}>
+          Log out
         </button>
-
-        {message && (
-          <p
-            role="alert"
-            style={{
-              color: isError ? 'crimson' : 'seagreen',
-              textAlign: 'center',
-              marginTop: 12,
-            }}
-          >
-            {message}
-          </p>
-        )}
-
-        <p style={{ textAlign: 'center', marginTop: 16, color: '#666' }}>
-          {mode === 'login' ? "Don't have an account yet? " : 'Already registered? '}
-          <span
-            style={{ color: '#4f46e5', cursor: 'pointer', textDecoration: 'underline' }}
-            onClick={() => {
-              setMode(mode === 'login' ? 'register' : 'login');
-              setMessage('');
-              setIsError(false);
-            }}
-          >
-            {mode === 'login' ? 'Sign up here' : 'Log in here'}
-          </span>
-        </p>
-      </form>
+      </div>
     </div>
   );
 }
