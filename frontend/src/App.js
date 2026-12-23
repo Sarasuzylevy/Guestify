@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { readAuthSession, writeAuthSession } from './auth/authStorage';
+import { loginWithEmailPassword } from './auth/signInClient';
 
-const SERVER_URL = 'http://localhost:8000';
+const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
 function App() {
   const [mode, setMode] = useState('login');
@@ -8,53 +10,84 @@ function App() {
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
-  const [loggedInUser, setLoggedInUser] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [auth, setAuth] = useState(() => readAuthSession());
 
-  const handleSubmit = async () => {
-    if (!email || !password) {
+  useEffect(() => {
+    writeAuthSession(auth);
+  }, [auth]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !password) {
       setMessage('Please enter both email and password.');
       setIsError(true);
       return;
     }
 
-    const endpoint = mode === 'login' ? '/api/login' : '/api/register';
+    setIsSubmitting(true);
+    setMessage('');
+
+    if (mode === 'login') {
+      const result = await loginWithEmailPassword(normalizedEmail, password);
+      if (!result.ok) {
+        setMessage(result.error);
+        setIsError(true);
+        setIsSubmitting(false);
+        return;
+      }
+
+      setAuth(result.session);
+      setMessage('Login successful');
+      setIsError(false);
+      setPassword('');
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
-      const response = await fetch(`${SERVER_URL}${endpoint}`, {
+      const response = await fetch(`${SERVER_URL}/api/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ email: normalizedEmail, password }),
       });
 
-      const data = await response.json();
-      if (response.ok) {
-        setMessage(data.message);
-        setIsError(false);
-        if (mode === 'login') {
-          setLoggedInUser(email);
-        }
-      } else {
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
         setMessage(data.detail || 'An error occurred.');
         setIsError(true);
+        return;
       }
-    } catch (err) {
+
+      setMessage(data.message || 'Registration successful');
+      setIsError(false);
+      setPassword('');
+    } catch {
       setMessage('Unable to connect to the server.');
       setIsError(true);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  if (loggedInUser) {
+  if (auth) {
     return (
       <div style={styles.container}>
         <div style={styles.card}>
           <h1 style={styles.title}>Welcome!</h1>
-          <p style={{ textAlign: 'center', color: '#555' }}>{loggedInUser}</p>
+          <p style={{ textAlign: 'center', color: '#555' }}>{auth.email}</p>
           <button
+            type="button"
             style={styles.button}
             onClick={() => {
-              setLoggedInUser(null);
+              setAuth(null);
               setEmail('');
               setPassword('');
               setMessage('');
+              setIsError(false);
             }}
           >
             Log out
@@ -66,14 +99,13 @@ function App() {
 
   return (
     <div style={styles.container}>
-      <div style={styles.card}>
-        <h1 style={styles.title}>
-          {mode === 'login' ? 'Log In' : 'Sign Up'}
-        </h1>
+      <form style={styles.card} onSubmit={handleSubmit}>
+        <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
 
         <input
           style={styles.input}
           type="email"
+          autoComplete="email"
           placeholder="Email address"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -82,17 +114,25 @@ function App() {
         <input
           style={styles.input}
           type="password"
+          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
 
-        <button style={styles.button} onClick={handleSubmit}>
-          {mode === 'login' ? 'Log in' : 'Sign up'}
+        <button type="submit" style={styles.button} disabled={isSubmitting}>
+          {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
         </button>
 
         {message && (
-          <p style={{ color: isError ? 'crimson' : 'seagreen', textAlign: 'center', marginTop: 12 }}>
+          <p
+            role="alert"
+            style={{
+              color: isError ? 'crimson' : 'seagreen',
+              textAlign: 'center',
+              marginTop: 12,
+            }}
+          >
             {message}
           </p>
         )}
@@ -104,12 +144,13 @@ function App() {
             onClick={() => {
               setMode(mode === 'login' ? 'register' : 'login');
               setMessage('');
+              setIsError(false);
             }}
           >
             {mode === 'login' ? 'Sign up here' : 'Log in here'}
           </span>
         </p>
-      </div>
+      </form>
     </div>
   );
 }
@@ -121,7 +162,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     background: '#f0f2f5',
-    fontFamily: 'Arial, sans-serif'
+    fontFamily: 'Arial, sans-serif',
   },
   card: {
     background: 'white',
@@ -131,19 +172,19 @@ const styles = {
     width: '360px',
     display: 'flex',
     flexDirection: 'column',
-    gap: '12px'
+    gap: '12px',
   },
   title: {
     textAlign: 'center',
     color: '#1a1a2e',
-    marginBottom: '8px'
+    marginBottom: '8px',
   },
   input: {
     padding: '12px',
     borderRadius: '8px',
     border: '1px solid #ddd',
     fontSize: '16px',
-    outline: 'none'
+    outline: 'none',
   },
   button: {
     padding: '12px',
@@ -153,8 +194,8 @@ const styles = {
     borderRadius: '8px',
     fontSize: '16px',
     cursor: 'pointer',
-    marginTop: '4px'
-  }
+    marginTop: '4px',
+  },
 };
 
 export default App;
