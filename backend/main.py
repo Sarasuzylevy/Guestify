@@ -1,4 +1,4 @@
-﻿import os
+import os
 import bcrypt
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -12,7 +12,10 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -28,6 +31,31 @@ class UserCredentials(BaseModel):
     password: str
 
 
+@app.get("/")
+def health_check():
+    return {"status": "Backend Guestify connected to Supabase"}
+
+
+@app.post("/api/register")
+def register(credentials: UserCredentials):
+    email = credentials.email.strip().lower()
+    password = credentials.password
+
+    existing = supabase.table("users").select("id").eq("email", email).execute()
+    if existing.data:
+        raise HTTPException(status_code=400, detail="Email address is already registered")
+
+    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+    inserted = (
+        supabase.table("users")
+        .insert({"email": email, "password_hash": password_hash})
+        .execute()
+    )
+    user_id = inserted.data[0]["id"] if inserted.data else None
+    return {"message": "Registration successful", "user_id": user_id}
+
+
 @app.post("/api/login")
 def login(credentials: UserCredentials):
     email = credentials.email.strip().lower()
@@ -39,7 +67,14 @@ def login(credentials: UserCredentials):
 
     user = result.data[0]
     password_hash = user.get("password_hash")
-    if not password_hash or not bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8")):
+    if not password_hash:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    password_matches = bcrypt.checkpw(
+        password.encode("utf-8"),
+        password_hash.encode("utf-8"),
+    )
+    if not password_matches:
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
