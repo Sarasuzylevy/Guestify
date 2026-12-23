@@ -1,4 +1,4 @@
-﻿import os
+import os
 import bcrypt
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -61,16 +61,20 @@ def login(credentials: UserCredentials):
     email = credentials.email.strip().lower()
     password = credentials.password
 
-    result = supabase.table("users").select("*").eq("email", email).execute()
+    result = supabase.table("users").select("id, email, password_hash").eq("email", email).execute()
     if not result.data:
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     user = result.data[0]
+    password_hash = user.get("password_hash")
+    if not password_hash:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
     password_matches = bcrypt.checkpw(
         password.encode("utf-8"),
-        user["password_hash"].encode("utf-8"),
+        password_hash.encode("utf-8"),
     )
     if not password_matches:
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    return {"message": f"Login successful for {email}", "user_id": user["id"]}
+    return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
