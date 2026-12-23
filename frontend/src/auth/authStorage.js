@@ -1,4 +1,4 @@
-const AUTH_STORAGE_KEY = "guestify_auth";
+const AUTH_STORAGE_KEY = 'guestify_auth';
 
 export function readAuthSession() {
   try {
@@ -17,6 +17,6 @@ export function writeAuthSession(session) {
       localStorage.removeItem(AUTH_STORAGE_KEY);
     }
   } catch {
-    // Ignore storage quota/privacy errors
+    // מתעלם משגיאות אחסון מקומיות בסביבות מוגבלות
   }
 }
