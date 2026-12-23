@@ -43,7 +43,7 @@ def register(credentials: UserCredentials):
 
     existing = supabase.table("users").select("id").eq("email", email).execute()
     if existing.data:
-        raise HTTPException(status_code=400, detail="L'adresse e-mail est déjà enregistrée")
+        raise HTTPException(status_code=400, detail="Email address is already registered")
 
     password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
@@ -53,7 +53,7 @@ def register(credentials: UserCredentials):
         .execute()
     )
     user_id = inserted.data[0]["id"] if inserted.data else None
-    return {"message": "Inscription réussie", "user_id": user_id}
+    return {"message": "Registration successful", "user_id": user_id}
 
 
 @app.post("/api/login")
@@ -63,7 +63,7 @@ def login(credentials: UserCredentials):
 
     result = supabase.table("users").select("*").eq("email", email).execute()
     if not result.data:
-        raise HTTPException(status_code=401, detail="E-mail ou mot de passe incorrect")
+        raise HTTPException(status_code=401, detail="Invalid email or password")
 
     user = result.data[0]
     password_matches = bcrypt.checkpw(
@@ -71,6 +71,6 @@ def login(credentials: UserCredentials):
         user["password_hash"].encode("utf-8"),
     )
     if not password_matches:
-        raise HTTPException(status_code=401, detail="E-mail ou mot de passe incorrect")
+        raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    return {"message": f"Connexion réussie pour {email}", "user_id": user["id"]}
+    return {"message": f"Login successful for {email}", "user_id": user["id"]}
