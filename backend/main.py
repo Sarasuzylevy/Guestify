@@ -1,4 +1,4 @@
-import os
+﻿import os
 import bcrypt
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -30,31 +30,50 @@ class UserCredentials(BaseModel):
     email: str
     password: str
 
-
 @app.get("/")
 def health_check():
     return {"status": "Backend Guestify connected to Supabase"}
-
 
 @app.post("/api/register")
 def register(credentials: UserCredentials):
     email = credentials.email.strip().lower()
     password = credentials.password
 
-    existing = supabase.table("users").select("id").eq("email", email).execute()
-    if existing.data:
-        raise HTTPException(status_code=400, detail="Email address is already registered")
-
-    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-    inserted = (
+    # Task #17: Check if the email already exists in the Supabase 'users' table
+    existing = (
         supabase.table("users")
-        .insert({"email": email, "password_hash": password_hash})
+        .select("id")
+        .ilike("email", email)
         .execute()
     )
+    if existing.data:
+        raise HTTPException(
+            status_code=400,
+            detail="Email address is already registered",
+        )
+
+    password_hash = bcrypt.hashpw(
+        password.encode("utf-8"),
+        bcrypt.gensalt(),
+    ).decode("utf-8")
+
+    try:
+        inserted = (
+            supabase.table("users")
+            .insert({"email": email, "password_hash": password_hash})
+            .execute()
+        )
+    except Exception as exc:
+        error_message = str(exc).lower()
+        if "duplicate" in error_message or "unique" in error_message or "23505" in error_message:
+            raise HTTPException(
+                status_code=400,
+                detail="Email address is already registered",
+            ) from exc
+        raise HTTPException(status_code=500, detail="Failed to register user") from exc
+
     user_id = inserted.data[0]["id"] if inserted.data else None
     return {"message": "Registration successful", "user_id": user_id}
-
 
 @app.post("/api/login")
 def login(credentials: UserCredentials):
