@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
+import { ProtectedRoute } from './components/ProtectedRoute';
 
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
@@ -17,12 +18,21 @@ function App() {
     writeAuthSession(auth);
   }, [auth]);
 
+  const handleLogout = () => {
+    clearClientSession(setAuth);
+    setEmail('');
+    setPassword('');
+    setMessage('');
+    setIsError(false);
+    setMode('login');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !password) {
-      setMessage('Please enter both email and password.');
+      setMessage(getFriendlyAuthError(400, 'Please enter both email and password.'));
       setIsError(true);
       return;
     }
@@ -33,7 +43,7 @@ function App() {
     if (mode === 'login') {
       const result = await loginWithEmailPassword(normalizedEmail, password);
       if (!result.ok) {
-        setMessage(result.error);
+        setMessage(getFriendlyAuthError(result.status, result.error));
         setIsError(true);
         setIsSubmitting(false);
         return;
@@ -57,316 +67,134 @@ function App() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const detail =
-          data.detail ||
-          (response.status === 400
-            ? 'Email address is already registered.'
-            : 'An error occurred.');
-        setMessage(detail);
+        setMessage(getFriendlyAuthError(response.status, data.detail));
         setIsError(true);
         return;
       }
 
-      setMessage(data.message || 'Registration successful! You can now log in.');
+      setMessage(data.message || 'Registration successful');
       setIsError(false);
       setPassword('');
     } catch {
-      setMessage('Unable to connect to the server.');
+      setMessage(getFriendlyAuthError(0));
       setIsError(true);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (auth) {
-    return (
-      <div style={styles.page}>
-        <header style={styles.header}>
-          <span style={styles.brand}>Guestify</span>
-          <span style={styles.headerTag}>Private Wedding Coordination</span>
-        </header>
+  const authScreen = (
+    <div style={styles.container}>
+      <form style={styles.card} onSubmit={handleSubmit}>
+        <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
 
-        <main style={styles.main}>
-          <div style={styles.card}>
-            <div style={styles.badge}>Connected</div>
-            <h1 style={styles.title}>Welcome back</h1>
-            <p style={styles.subtitle}>{auth.email}</p>
-            <button
-              type="button"
-              style={styles.button}
-              onClick={() => {
-                setAuth(null);
-                setEmail('');
-                setPassword('');
-                setMessage('');
-                setIsError(false);
-              }}
-            >
-              Log out
-            </button>
-          </div>
-        </main>
+        <input
+          style={styles.input}
+          type="email"
+          autoComplete="email"
+          placeholder="Email address"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
 
-        <footer style={styles.footer}>
-          Guestify · Curated by Tamar Bernat, Eden Amzallag, Sara Levy &amp; Ester Madar
-        </footer>
-      </div>
-    );
-  }
+        <input
+          style={styles.input}
+          type="password"
+          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        <button type="submit" style={styles.button} disabled={isSubmitting}>
+          {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
+        </button>
+
+        {message && (
+          <p
+            role="alert"
+            style={{
+              color: isError ? 'crimson' : 'seagreen',
+              textAlign: 'center',
+              marginTop: 12,
+            }}
+          >
+            {message}
+          </p>
+        )}
+
+        <p style={{ textAlign: 'center', marginTop: 16, color: '#666' }}>
+          {mode === 'login' ? "Don't have an account yet? " : 'Already registered? '}
+          <span
+            style={{ color: '#4f46e5', cursor: 'pointer', textDecoration: 'underline' }}
+            onClick={() => {
+              setMode(mode === 'login' ? 'register' : 'login');
+              setMessage('');
+              setIsError(false);
+            }}
+          >
+            {mode === 'login' ? 'Sign up here' : 'Log in here'}
+          </span>
+        </p>
+      </form>
+    </div>
+  );
 
   return (
-    <div style={styles.page}>
-      <header style={styles.header}>
-        <span style={styles.brand}>Guestify</span>
-        <span style={styles.headerTag}>Wedding Coordination &amp; Guest Platform</span>
-      </header>
-
-      <main style={styles.main}>
-        <form style={styles.card} onSubmit={handleSubmit}>
-          <div style={styles.cardHeader}>
-            <div style={styles.badge}>
-              {mode === 'login' ? 'Member Access' : 'Create Account'}
-            </div>
-            <h1 style={styles.title}>
-              {mode === 'login' ? 'Sign In to Guestify' : 'Join Guestify'}
-            </h1>
-            <p style={styles.subtitle}>
-              {mode === 'login'
-                ? 'Access your wedding workspace, guest list and RSVPs.'
-                : 'Start planning your wedding and managing your guests.'}
-            </p>
-          </div>
-
-          <div style={styles.fieldGroup}>
-            <label style={styles.label} htmlFor="email-input">
-              Email address
-            </label>
-            <input
-              id="email-input"
-              style={styles.input}
-              type="email"
-              autoComplete="email"
-              placeholder="name@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-
-          <div style={styles.fieldGroup}>
-            <label style={styles.label} htmlFor="password-input">
-              Password
-            </label>
-            <input
-              id="password-input"
-              style={styles.input}
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-
-          {message && (
-            <div
-              role="alert"
-              style={{
-                ...styles.alert,
-                ...(isError ? styles.alertError : styles.alertSuccess),
-              }}
-            >
-              {message}
-            </div>
-          )}
-
-          <button type="submit" style={styles.button} disabled={isSubmitting}>
-            {isSubmitting
-              ? 'Please wait...'
-              : mode === 'login'
-              ? 'Log in'
-              : 'Sign up'}
+    <ProtectedRoute auth={auth} fallback={authScreen}>
+      <div style={styles.container}>
+        <div style={styles.card}>
+          <h1 style={styles.title}>Welcome!</h1>
+          <p style={{ textAlign: 'center', color: '#555' }}>{auth?.email}</p>
+          <button type="button" style={styles.button} onClick={handleLogout}>
+            Log out
           </button>
-
-          <p style={styles.switchText}>
-            {mode === 'login' ? "Don't have an account yet? " : 'Already registered? '}
-            <button
-              type="button"
-              style={styles.switchLink}
-              onClick={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setMessage('');
-                setIsError(false);
-              }}
-            >
-              {mode === 'login' ? 'Sign up here' : 'Log in here'}
-            </button>
-          </p>
-        </form>
-      </main>
-
-      <footer style={styles.footer}>
-        Guestify · Curated by Tamar Bernat, Eden Amzallag, Sara Levy &amp; Ester Madar
-      </footer>
-    </div>
+        </div>
+      </div>
+    </ProtectedRoute>
   );
 }
 
 const styles = {
-  page: {
+  container: {
     minHeight: '100vh',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-    background: '#FFFFFF',
-    color: '#4E3940',
-    fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
-  },
-  header: {
-    maxWidth: '1152px',
-    width: '100%',
-    margin: '0 auto',
-    padding: '20px 24px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottom: '1px solid #ECDCD9',
-    boxSizing: 'border-box',
-  },
-  brand: {
-    fontFamily: 'Georgia, Cambria, "Times New Roman", serif',
-    fontSize: '26px',
-    fontWeight: 600,
-    letterSpacing: '0.02em',
-    color: '#9E5D6D',
-  },
-  headerTag: {
-    fontSize: '12px',
-    color: '#8C767D',
-  },
-  main: {
-    flex: 1,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '40px 16px',
-    background: 'linear-gradient(180deg, #FFFFFF 0%, #FBF6F4 100%)',
+    background: '#f0f2f5',
+    fontFamily: 'Arial, sans-serif',
   },
   card: {
-    background: '#FFFFFF',
-    padding: '36px 32px',
-    borderRadius: '14px',
-    border: '1px solid #ECDCD9',
-    boxShadow: '0 10px 30px rgba(78, 57, 64, 0.06)',
-    width: '100%',
-    maxWidth: '420px',
+    background: 'white',
+    padding: '40px',
+    borderRadius: '12px',
+    boxShadow: '0 4px 20px rgba(0,0,0,0.1)',
+    width: '360px',
     display: 'flex',
     flexDirection: 'column',
-    gap: '16px',
-    boxSizing: 'border-box',
-  },
-  cardHeader: {
-    textAlign: 'center',
-    marginBottom: '4px',
-  },
-  badge: {
-    display: 'inline-block',
-    alignSelf: 'center',
-    padding: '4px 10px',
-    borderRadius: '999px',
-    background: '#F9ECEF',
-    border: '1px solid #E6CAD1',
-    color: '#9E5D6D',
-    fontSize: '11px',
-    fontWeight: 600,
-    letterSpacing: '0.04em',
-    textTransform: 'uppercase',
-    marginBottom: '10px',
+    gap: '12px',
   },
   title: {
-    fontFamily: 'Georgia, Cambria, "Times New Roman", serif',
-    fontSize: '28px',
-    fontWeight: 600,
-    color: '#4E3940',
-    margin: '0 0 6px 0',
-  },
-  subtitle: {
-    fontSize: '13px',
-    color: '#665057',
-    margin: 0,
-    lineHeight: 1.5,
-  },
-  fieldGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '6px',
-  },
-  label: {
-    fontSize: '12px',
-    fontWeight: 600,
-    color: '#4E3940',
+    textAlign: 'center',
+    color: '#1a1a2e',
+    marginBottom: '8px',
   },
   input: {
-    padding: '11px 13px',
+    padding: '12px',
     borderRadius: '8px',
-    border: '1px solid #DFC9C5',
-    background: '#FFFFFF',
-    color: '#4E3940',
-    fontSize: '14px',
+    border: '1px solid #ddd',
+    fontSize: '16px',
     outline: 'none',
-    boxSizing: 'border-box',
   },
   button: {
-    padding: '12px 16px',
-    background: '#9E5D6D',
-    color: '#FFFFFF',
+    padding: '12px',
+    background: '#4f46e5',
+    color: 'white',
     border: 'none',
     borderRadius: '8px',
-    fontSize: '13px',
-    fontWeight: 600,
-    letterSpacing: '0.02em',
+    fontSize: '16px',
     cursor: 'pointer',
     marginTop: '4px',
-  },
-  alert: {
-    padding: '11px 13px',
-    borderRadius: '8px',
-    fontSize: '12.5px',
-    lineHeight: 1.45,
-    border: '1px solid transparent',
-  },
-  alertError: {
-    background: '#FDF1F3',
-    borderColor: '#F0CAD2',
-    color: '#A63448',
-  },
-  alertSuccess: {
-    background: '#EFF7F3',
-    borderColor: '#C9E0D5',
-    color: '#2F6B54',
-  },
-  switchText: {
-    textAlign: 'center',
-    margin: '4px 0 0 0',
-    fontSize: '12.5px',
-    color: '#665057',
-  },
-  switchLink: {
-    background: 'none',
-    border: 'none',
-    padding: 0,
-    color: '#9E5D6D',
-    fontWeight: 600,
-    fontSize: '12.5px',
-    cursor: 'pointer',
-    textDecoration: 'underline',
-  },
-  footer: {
-    padding: '18px 24px',
-    textAlign: 'center',
-    fontSize: '11.5px',
-    color: '#8C767D',
-    borderTop: '1px solid #ECDCD9',
-    background: '#FFFFFF',
   },
 };
 
