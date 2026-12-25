@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
 import { getFriendlyAuthError } from './auth/authErrors';
+import { ProtectedRoute } from './components/ProtectedRoute';
 
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
@@ -17,6 +18,15 @@ function App() {
   useEffect(() => {
     writeAuthSession(auth);
   }, [auth]);
+
+  const handleLogout = () => {
+    clearClientSession(setAuth);
+    setEmail('');
+    setPassword('');
+    setMessage('');
+    setIsError(false);
+    setMode('login');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -74,31 +84,7 @@ function App() {
     }
   };
 
-  if (auth) {
-    return (
-      <div style={styles.container}>
-        <div style={styles.card}>
-          <h1 style={styles.title}>Welcome!</h1>
-          <p style={{ textAlign: 'center', color: '#555' }}>{auth.email}</p>
-          <button
-            type="button"
-            style={styles.button}
-            onClick={() => {
-              setAuth(null);
-              setEmail('');
-              setPassword('');
-              setMessage('');
-              setIsError(false);
-            }}
-          >
-            Log out
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
+ const authScreen = (
     <div style={styles.container}>
       <form style={styles.card} onSubmit={handleSubmit}>
         <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
@@ -153,6 +139,21 @@ function App() {
         </p>
       </form>
     </div>
+  );
+
+  return (
+    <ProtectedRoute auth={auth} fallback={authScreen}>
+      <div style={styles.container}>
+        <div style={styles.card}>
+          <h1 style={styles.title}>Welcome!</h1>
+          <p style={{ textAlign: 'center', color: '#555' }}>{auth?.email}</p>
+          <button type="button" style={styles.button} onClick={handleLogout}>
+            Log out
+          </button>
+        </div>
+      </div>
+    </ProtectedRoute>
+  );
   );
 }
 
