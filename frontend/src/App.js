@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
+import { getFriendlyAuthError } from './auth/authErrors';
+import { clearClientSession } from './auth/logout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
