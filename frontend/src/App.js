@@ -3,6 +3,7 @@ import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
 import { getFriendlyAuthError } from './auth/authErrors';
 import { clearClientSession } from './auth/logout';
+import { ProtectedRoute } from './components/ProtectedRoute';
 
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
@@ -84,21 +85,7 @@ function App() {
     }
   };
 
-  if (auth) {
-    return (
-      <div style={styles.container}>
-        <div style={styles.card}>
-          <h1 style={styles.title}>Welcome!</h1>
-          <p style={{ textAlign: 'center', color: '#555' }}>{auth.email}</p>
-          <button type="button" style={styles.button} onClick={handleLogout}>
-            Log out
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
+  const authScreen = (
     <div style={styles.container}>
       <form style={styles.card} onSubmit={handleSubmit}>
         <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
@@ -153,6 +140,20 @@ function App() {
         </p>
       </form>
     </div>
+  );
+
+  return (
+    <ProtectedRoute auth={auth} fallback={authScreen}>
+      <div style={styles.container}>
+        <div style={styles.card}>
+          <h1 style={styles.title}>Welcome!</h1>
+          <p style={{ textAlign: 'center', color: '#555' }}>{auth?.email}</p>
+          <button type="button" style={styles.button} onClick={handleLogout}>
+            Log out
+          </button>
+        </div>
+      </div>
+    </ProtectedRoute>
   );
 }
 
