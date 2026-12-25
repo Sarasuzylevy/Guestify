@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
+import { getFriendlyAuthError } from './auth/authErrors';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
@@ -83,7 +84,7 @@ function App() {
     }
   };
 
-  const authScreen = (
+ const authScreen = (
     <div style={styles.container}>
       <form style={styles.card} onSubmit={handleSubmit}>
         <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
@@ -152,6 +153,7 @@ function App() {
         </div>
       </div>
     </ProtectedRoute>
+  );
   );
 }
 
