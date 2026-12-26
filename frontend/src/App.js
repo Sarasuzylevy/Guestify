@@ -3,6 +3,7 @@ import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { VendorForm } from './components/VendorForm';
+import { TaskVendors } from './components/TaskVendors';
 
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
@@ -175,6 +176,8 @@ function App() {
               ))}
             </ul>
           )}
+
+          <TaskVendors />
 
           <VendorForm userId={auth?.userId} />
 
