@@ -46,6 +46,81 @@ def list_services():
     return {"services": result.data}
 
 
+# ---------------------------------------------------------------------------
+# Vendors (User Story #45, Task #110)
+# A vendor must pick at least one service, and only from the official list.
+# The rule is checked here AND in the database function save_vendor().
+# ---------------------------------------------------------------------------
+
+class VendorForm(BaseModel):
+    user_id: str
+    business_name: str
+    area: str
+    service_ids: list[int]
+
+
+def _official_service_ids() -> set[int]:
+    result = supabase.table("services").select("id").execute()
+    return {row["id"] for row in result.data}
+
+
+@app.get("/api/vendors/me")
+def get_my_vendor(user_id: str):
+    """Return the vendor profile of this account, so the form can be reopened."""
+    vendor = (
+        supabase.table("vendors")
+        .select("id, business_name, area")
+        .eq("owner_user_id", user_id)
+        .execute()
+    )
+    if not vendor.data:
+        return {"vendor": None}
+
+    profile = vendor.data[0]
+    links = (
+        supabase.table("vendor_services")
+        .select("service_id")
+        .eq("vendor_id", profile["id"])
+        .execute()
+    )
+    profile["service_ids"] = [row["service_id"] for row in links.data]
+    return {"vendor": profile}
+
+
+@app.post("/api/vendors")
+def save_vendor(form: VendorForm):
+    business_name = form.business_name.strip()
+    area = form.area.strip()
+    service_ids = sorted(set(form.service_ids))
+
+    if not form.user_id.strip():
+        raise HTTPException(status_code=401, detail="Please sign in first")
+    if len(business_name) < 2 or len(area) < 2:
+        raise HTTPException(status_code=400, detail="Business name and area are required")
+    if not service_ids:
+        raise HTTPException(status_code=400, detail="Please select at least one service")
+    if not set(service_ids) <= _official_service_ids():
+        raise HTTPException(
+            status_code=400,
+            detail="Only services from the official list can be selected",
+        )
+
+    try:
+        result = supabase.rpc(
+            "save_vendor",
+            {
+                "p_owner_user_id": form.user_id.strip(),
+                "p_business_name": business_name,
+                "p_area": area,
+                "p_service_ids": service_ids,
+            },
+        ).execute()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="The vendor profile could not be saved") from exc
+
+    return {"message": "Vendor profile saved", "vendor_id": result.data}
+
+
 @app.post("/api/register")
 def register(credentials: UserCredentials):
     email = credentials.email.strip().lower()
