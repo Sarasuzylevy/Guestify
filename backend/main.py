@@ -121,6 +121,40 @@ def save_vendor(form: VendorForm):
     return {"message": "Vendor profile saved", "vendor_id": result.data}
 
 
+# ---------------------------------------------------------------------------
+# Vendor matching (User Story #46, Task #113)
+# Returns only the vendors whose services include this exact task.
+# ---------------------------------------------------------------------------
+
+@app.get("/api/vendors")
+def list_vendors_for_service(service_id: int):
+    # One round trip to the database (criterion: list displayed within 2 seconds):
+    # "match" keeps only vendors linked to this exact service (inner join),
+    # "offers" brings all their services to display on the card.
+    result = (
+        supabase.table("vendors")
+        .select(
+            "id, business_name, area,"
+            " match:vendor_services!inner(service_id),"
+            " offers:vendor_services(services(name))"
+        )
+        .eq("match.service_id", service_id)
+        .order("business_name")
+        .execute()
+    )
+    return {
+        "vendors": [
+            {
+                "id": row["id"],
+                "business_name": row["business_name"],
+                "area": row["area"],
+                "services": sorted(o["services"]["name"] for o in row["offers"]),
+            }
+            for row in result.data
+        ]
+    }
+
+
 @app.post("/api/register")
 def register(credentials: UserCredentials):
     email = credentials.email.strip().lower()
