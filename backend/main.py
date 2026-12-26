@@ -34,6 +34,18 @@ class UserCredentials(BaseModel):
 def health_check():
     return {"status": "Backend Guestify connected to Supabase"}
 
+
+@app.get("/api/services")
+def list_services():
+    result = (
+        supabase.table("services")
+        .select("id, name")
+        .order("sort_order")
+        .execute()
+    )
+    return {"services": result.data}
+
+
 @app.post("/api/register")
 def register(credentials: UserCredentials):
     email = credentials.email.strip().lower()
