@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { VendorForm } from './components/VendorForm';
 
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
@@ -174,6 +175,8 @@ function App() {
               ))}
             </ul>
           )}
+
+          <VendorForm userId={auth?.userId} />
 
           <button type="button" style={styles.button} onClick={handleLogout}>
             Log out
