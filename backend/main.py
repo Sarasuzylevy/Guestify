@@ -25,14 +25,22 @@ supabase_url = os.getenv("SUPABASE_URL", "")
 supabase_key = os.getenv("SUPABASE_KEY", "")
 supabase: Client = create_client(supabase_url, supabase_key)
 
+ALLOWED_RSVP_STATUSES = {"confirmed", "declined", "maybe", "pending"}
+
 
 class UserCredentials(BaseModel):
     email: str
     password: str
 
+
+class RsvpUpdateRequest(BaseModel):
+    rsvp_status: str
+
+
 @app.get("/")
 def health_check():
     return {"status": "Backend Guestify connected to Supabase"}
+
 
 @app.post("/api/register")
 def register(credentials: UserCredentials):
@@ -75,6 +83,7 @@ def register(credentials: UserCredentials):
     user_id = inserted.data[0]["id"] if inserted.data else None
     return {"message": "Registration successful", "user_id": user_id}
 
+
 @app.post("/api/login")
 def login(credentials: UserCredentials):
     email = credentials.email.strip().lower()
@@ -97,3 +106,43 @@ def login(credentials: UserCredentials):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
+
+
+@app.patch("/api/invitations/{invitation_id}/rsvp")
+def update_rsvp_status(invitation_id: str, payload: RsvpUpdateRequest):
+    new_status = payload.rsvp_status.strip().lower()
+    if new_status not in ALLOWED_RSVP_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid rsvp_status. Allowed values: confirmed, declined, maybe, pending",
+        )
+
+    existing = (
+        supabase.table("invitations")
+        .select("id, rsvp_status")
+        .eq("id", invitation_id)
+        .execute()
+    )
+    if not existing.data:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+
+    try:
+        updated = (
+            supabase.table("invitations")
+            .update({"rsvp_status": new_status})
+            .eq("id", invitation_id)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update RSVP status",
+        ) from exc
+
+    if not updated.data:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+
+    return {
+        "message": "RSVP status updated successfully",
+        "invitation": updated.data[0],
+    }
