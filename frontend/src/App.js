@@ -273,6 +273,7 @@ function App() {
           </span>
         </p>
       </form>
+      </main>
     </div>
   );
 
@@ -304,7 +305,6 @@ function App() {
         </div>
       </div>
     </ProtectedRoute>
-  );
   );
 }
 
