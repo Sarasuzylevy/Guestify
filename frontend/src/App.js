@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
 import { getFriendlyAuthError } from './auth/authErrors';
@@ -22,6 +22,8 @@ function App() {
   const [services, setServices] = useState([]);
   const [servicesError, setServicesError] = useState('');
   const [pendingInvitations, setPendingInvitations] = useState([]);
+  const [showInvitationDetails, setShowInvitationDetails] = useState(false);
+  const invitationDetailsRef = useRef(null);
 
   useEffect(() => {
     writeAuthSession(auth);
@@ -68,6 +70,7 @@ function App() {
     setMessage('');
     setIsError(false);
     setPendingInvitations([]);
+    setShowInvitationDetails(false);
     setMode('login');
   };
 
@@ -281,12 +284,70 @@ function App() {
 
         <main style={styles.main}>
           {pendingInvitations.length > 0 && (
-            <div role="status" style={styles.banner}>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-expanded={showInvitationDetails}
+              style={{ ...styles.banner, cursor: 'pointer' }}
+              onClick={() => {
+                setShowInvitationDetails(true);
+                setTimeout(() => {
+                  invitationDetailsRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'nearest',
+                  });
+                }, 0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setShowInvitationDetails(true);
+                }
+              }}
+            >
               <span>
                 You have <strong>{pendingInvitations.length}</strong> pending wedding{' '}
                 {pendingInvitations.length === 1 ? 'invitation' : 'invitations'}.
               </span>
+              <span style={{ fontWeight: '600', textDecoration: 'underline' }}>
+                {showInvitationDetails ? 'View details' : 'Open invitation details →'}
+              </span>
             </div>
+          )}
+
+          {pendingInvitations.length > 0 && showInvitationDetails && (
+            <section
+              ref={invitationDetailsRef}
+              aria-label="Pending invitation details"
+              style={styles.invitationDetailsCard}
+            >
+              <div style={styles.invitationDetailsHeader}>
+                <h2 style={styles.sectionTitle}>Pending Invitation Details</h2>
+                <button
+                  type="button"
+                  style={styles.closeBtn}
+                  onClick={() => setShowInvitationDetails(false)}
+                >
+                  Close
+                </button>
+              </div>
+
+              {pendingInvitations.map((inv, index) => (
+                <div key={inv.id ?? index} style={styles.invitationItem}>
+                  <div>
+                    <strong>{inv.event_name || 'Wedding Event'}</strong>
+                  </div>
+                  {inv.event_date && (
+                    <div style={{ fontSize: '13px', color: '#4b5563' }}>
+                      Date: {inv.event_date}
+                    </div>
+                  )}
+                  <div style={{ fontSize: '13px', color: '#92400e' }}>
+                    Status: {inv.status || 'pending'}
+                  </div>
+                </div>
+              ))}
+            </section>
           )}
 
           <div style={styles.workspaceCard}>
@@ -468,6 +529,43 @@ const styles = {
     justifyContent: 'space-between',
     gap: '12px',
     boxSizing: 'border-box',
+  },
+  invitationDetailsCard: {
+    width: '100%',
+    maxWidth: '640px',
+    background: '#ffffff',
+    border: '1px solid #f0ece6',
+    borderRadius: '14px',
+    padding: '24px',
+    boxShadow: '0 8px 28px rgba(26, 26, 46, 0.07)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    boxSizing: 'border-box',
+  },
+  invitationDetailsHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+  },
+  invitationItem: {
+    background: '#faf8f5',
+    border: '1px solid #ece6de',
+    borderRadius: '10px',
+    padding: '14px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+  },
+  closeBtn: {
+    background: 'transparent',
+    border: '1px solid #d1d5db',
+    borderRadius: '6px',
+    padding: '6px 10px',
+    fontSize: '12px',
+    cursor: 'pointer',
+    color: '#374151',
   },
   list: {
     listStyle: 'none',
