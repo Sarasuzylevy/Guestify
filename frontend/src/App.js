@@ -104,7 +104,7 @@ function App() {
     }
   };
 
-  const authScreen = (
+ const authScreen = (
     <div style={styles.container}>
       <form style={styles.card} onSubmit={handleSubmit}>
         <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
@@ -189,6 +189,7 @@ function App() {
         </div>
       </div>
     </ProtectedRoute>
+  );
   );
 }
 
