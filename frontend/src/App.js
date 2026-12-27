@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
+import { getFriendlyAuthError } from './auth/authErrors';
+import { clearClientSession } from './auth/logout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { VendorForm } from './components/VendorForm';
 import { TaskVendors } from './components/TaskVendors';
