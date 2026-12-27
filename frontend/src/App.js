@@ -6,6 +6,8 @@ const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
 function App() {
   const [mode, setMode] = useState('login');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -47,11 +49,26 @@ function App() {
       return;
     }
 
+    const trimmedFirstName = firstName.trim();
+    const trimmedLastName = lastName.trim();
+
+    if (!trimmedFirstName || !trimmedLastName) {
+      setMessage('Please enter both first name and last name.');
+      setIsError(true);
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const response = await fetch(`${SERVER_URL}/api/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: normalizedEmail, password }),
+        body: JSON.stringify({
+          first_name: trimmedFirstName,
+          last_name: trimmedLastName,
+          email: normalizedEmail,
+          password,
+        }),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -69,6 +86,8 @@ function App() {
 
       setMessage(data.message || 'Registration successful! You can now log in.');
       setIsError(false);
+      setFirstName('');
+      setLastName('');
       setPassword('');
     } catch {
       setMessage('Unable to connect to the server.');
@@ -96,6 +115,8 @@ function App() {
               style={styles.button}
               onClick={() => {
                 setAuth(null);
+                setFirstName('');
+                setLastName('');
                 setEmail('');
                 setPassword('');
                 setMessage('');
@@ -136,6 +157,40 @@ function App() {
                 : 'Start planning your wedding and managing your guests.'}
             </p>
           </div>
+
+          {mode === 'register' && (
+            <>
+              <div style={styles.fieldGroup}>
+                <label style={styles.label} htmlFor="first-name-input">
+                  First name
+                </label>
+                <input
+                  id="first-name-input"
+                  style={styles.input}
+                  type="text"
+                  autoComplete="given-name"
+                  placeholder="Sara"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+              </div>
+
+              <div style={styles.fieldGroup}>
+                <label style={styles.label} htmlFor="last-name-input">
+                  Last name
+                </label>
+                <input
+                  id="last-name-input"
+                  style={styles.input}
+                  type="text"
+                  autoComplete="family-name"
+                  placeholder="Levy"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+              </div>
+            </>
+          )}
 
           <div style={styles.fieldGroup}>
             <label style={styles.label} htmlFor="email-input">
