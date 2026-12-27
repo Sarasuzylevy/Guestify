@@ -186,3 +186,26 @@ def login(credentials: UserCredentials):
         "first_name": user.get("first_name"),
         "last_name": user.get("last_name"),
     }
+@app.get("/api/invitations/pending")
+def get_pending_invitations(email: str):
+    """
+    Récupère les invitations en attente (status = 'pending') pour un invité donné.
+    """
+    try:
+        response = (
+            supabase.table("invitations")
+            .select("*")
+            .eq("guest_email", email)
+            .eq("status", "pending")
+            .execute()
+        )
+        invitations = response.data or []
+        return {
+            "count": len(invitations),
+            "invitations": invitations,
+        }
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch pending invitations: {exc}",
+        )
