@@ -11,6 +11,8 @@ const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
 function App() {
   const [mode, setMode] = useState('login');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -78,11 +80,26 @@ function App() {
       return;
     }
 
+    const trimmedFirstName = firstName.trim();
+    const trimmedLastName = lastName.trim();
+
+    if (!trimmedFirstName || !trimmedLastName) {
+      setMessage('Please enter both first name and last name.');
+      setIsError(true);
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const response = await fetch(`${SERVER_URL}/api/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: normalizedEmail, password }),
+        body: JSON.stringify({
+          first_name: trimmedFirstName,
+          last_name: trimmedLastName,
+          email: normalizedEmail,
+          password,
+        }),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -95,6 +112,8 @@ function App() {
 
       setMessage(data.message || 'Registration successful');
       setIsError(false);
+      setFirstName('');
+      setLastName('');
       setPassword('');
     } catch {
       setMessage(getFriendlyAuthError(0));
@@ -104,19 +123,115 @@ function App() {
     }
   };
 
- const authScreen = (
-    <div style={styles.container}>
-      <form style={styles.card} onSubmit={handleSubmit}>
-        <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
+  if (auth) {
+    return (
+      <div style={styles.page}>
+        <header style={styles.header}>
+          <span style={styles.brand}>Guestify</span>
+          <span style={styles.headerTag}>Private Wedding Coordination</span>
+        </header>
 
-        <input
-          style={styles.input}
-          type="email"
-          autoComplete="email"
-          placeholder="Email address"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
+        <main style={styles.main}>
+          <div style={styles.card}>
+            <div style={styles.badge}>Connected</div>
+            <h1 style={styles.title}>Welcome back</h1>
+            <p style={styles.subtitle}>{auth.email}</p>
+            <button
+              type="button"
+              style={styles.button}
+              onClick={() => {
+                setAuth(null);
+                setFirstName('');
+                setLastName('');
+                setEmail('');
+                setPassword('');
+                setMessage('');
+                setIsError(false);
+              }}
+            >
+              Log out
+            </button>
+          </div>
+        </main>
+
+        <footer style={styles.footer}>
+          Guestify · Curated by Tamar Bernat, Eden Amzallag, Sara Levy &amp; Ester Madar
+        </footer>
+      </div>
+    );
+  }
+
+  return (
+    <div style={styles.page}>
+      <header style={styles.header}>
+        <span style={styles.brand}>Guestify</span>
+        <span style={styles.headerTag}>Wedding Coordination &amp; Guest Platform</span>
+      </header>
+
+      <main style={styles.main}>
+        <form style={styles.card} onSubmit={handleSubmit}>
+          <div style={styles.cardHeader}>
+            <div style={styles.badge}>
+              {mode === 'login' ? 'Member Access' : 'Create Account'}
+            </div>
+            <h1 style={styles.title}>
+              {mode === 'login' ? 'Sign In to Guestify' : 'Join Guestify'}
+            </h1>
+            <p style={styles.subtitle}>
+              {mode === 'login'
+                ? 'Access your wedding workspace, guest list and RSVPs.'
+                : 'Start planning your wedding and managing your guests.'}
+            </p>
+          </div>
+
+          {mode === 'register' && (
+            <>
+              <div style={styles.fieldGroup}>
+                <label style={styles.label} htmlFor="first-name-input">
+                  First name
+                </label>
+                <input
+                  id="first-name-input"
+                  style={styles.input}
+                  type="text"
+                  autoComplete="given-name"
+                  placeholder="Sara"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+              </div>
+
+              <div style={styles.fieldGroup}>
+                <label style={styles.label} htmlFor="last-name-input">
+                  Last name
+                </label>
+                <input
+                  id="last-name-input"
+                  style={styles.input}
+                  type="text"
+                  autoComplete="family-name"
+                  placeholder="Levy"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+              </div>
+            </>
+          )}
+
+          <div style={styles.fieldGroup}>
+            <label style={styles.label} htmlFor="email-input">
+              Email address
+            </label>
+            <input
+              id="email-input"
+              style={styles.input}
+              type="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
 
         <input
           style={styles.input}
