@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
 import { getFriendlyAuthError } from './auth/authErrors';
@@ -11,6 +11,8 @@ const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
 function App() {
   const [mode, setMode] = useState('login');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -19,6 +21,9 @@ function App() {
   const [auth, setAuth] = useState(() => readAuthSession());
   const [services, setServices] = useState([]);
   const [servicesError, setServicesError] = useState('');
+  const [pendingInvitations, setPendingInvitations] = useState([]);
+  const [showInvitationDetails, setShowInvitationDetails] = useState(false);
+  const invitationDetailsRef = useRef(null);
 
   useEffect(() => {
     writeAuthSession(auth);
@@ -33,18 +38,39 @@ function App() {
         return response.json();
       })
       .then((data) => {
-        setServices(data.services);
+        setServices(data.services || []);
         setServicesError('');
       })
       .catch(() => setServicesError('Unable to load the wedding services.'));
   }, [auth]);
 
+  // Task #103: load pending invitations for the signed-in user
+  useEffect(() => {
+    if (!auth?.email) {
+      setPendingInvitations([]);
+      return;
+    }
+    fetch(`${SERVER_URL}/api/invitations/pending?email=${encodeURIComponent(auth.email)}`)
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then((data) => {
+        setPendingInvitations(data.invitations || []);
+      })
+      .catch(() => setPendingInvitations([]));
+  }, [auth]);
+
   const handleLogout = () => {
     clearClientSession(setAuth);
+    setFirstName('');
+    setLastName('');
     setEmail('');
     setPassword('');
     setMessage('');
     setIsError(false);
+    setPendingInvitations([]);
+    setShowInvitationDetails(false);
     setMode('login');
   };
 
@@ -78,11 +104,26 @@ function App() {
       return;
     }
 
+    const trimmedFirstName = firstName.trim();
+    const trimmedLastName = lastName.trim();
+
+    if (!trimmedFirstName || !trimmedLastName) {
+      setMessage('Please enter both first name and last name.');
+      setIsError(true);
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const response = await fetch(`${SERVER_URL}/api/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: normalizedEmail, password }),
+        body: JSON.stringify({
+          first_name: trimmedFirstName,
+          last_name: trimmedLastName,
+          email: normalizedEmail,
+          password,
+        }),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -95,6 +136,8 @@ function App() {
 
       setMessage(data.message || 'Registration successful');
       setIsError(false);
+      setFirstName('');
+      setLastName('');
       setPassword('');
     } catch {
       setMessage(getFriendlyAuthError(0));
@@ -104,118 +147,440 @@ function App() {
     }
   };
 
- const authScreen = (
-    <div style={styles.container}>
-      <form style={styles.card} onSubmit={handleSubmit}>
-        <h1 style={styles.title}>{mode === 'login' ? 'Log In' : 'Sign Up'}</h1>
+  const authScreen = (
+    <div style={styles.page}>
+      <header style={styles.header}>
+        <span style={styles.brand}>Guestify</span>
+        <span style={styles.headerTag}>Wedding Coordination &amp; Guest Platform</span>
+      </header>
 
-        <input
-          style={styles.input}
-          type="email"
-          autoComplete="email"
-          placeholder="Email address"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
+      <main style={styles.main}>
+        <form style={styles.card} onSubmit={handleSubmit}>
+          <div style={styles.cardHeader}>
+            <div style={styles.badge}>
+              {mode === 'login' ? 'Member Access' : 'Create Account'}
+            </div>
+            <h1 style={styles.title}>
+              {mode === 'login' ? 'Sign In to Guestify' : 'Join Guestify'}
+            </h1>
+            <p style={styles.subtitle}>
+              {mode === 'login'
+                ? 'Access your wedding workspace, guest list and RSVPs.'
+                : 'Start planning your wedding and managing your guests.'}
+            </p>
+          </div>
 
-        <input
-          style={styles.input}
-          type="password"
-          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+          {mode === 'register' && (
+            <>
+              <div style={styles.fieldGroup}>
+                <label style={styles.label} htmlFor="first-name-input">
+                  First name
+                </label>
+                <input
+                  id="first-name-input"
+                  style={styles.input}
+                  type="text"
+                  autoComplete="given-name"
+                  placeholder="Sara"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+              </div>
 
-        <button type="submit" style={styles.button} disabled={isSubmitting}>
-          {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
-        </button>
+              <div style={styles.fieldGroup}>
+                <label style={styles.label} htmlFor="last-name-input">
+                  Last name
+                </label>
+                <input
+                  id="last-name-input"
+                  style={styles.input}
+                  type="text"
+                  autoComplete="family-name"
+                  placeholder="Levy"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+              </div>
+            </>
+          )}
 
-        {message && (
-          <p
-            role="alert"
-            style={{
-              color: isError ? 'crimson' : 'seagreen',
-              textAlign: 'center',
-              marginTop: 12,
-            }}
-          >
-            {message}
+          <div style={styles.fieldGroup}>
+            <label style={styles.label} htmlFor="email-input">
+              Email address
+            </label>
+            <input
+              id="email-input"
+              style={styles.input}
+              type="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+
+          <div style={styles.fieldGroup}>
+            <label style={styles.label} htmlFor="password-input">
+              Password
+            </label>
+            <input
+              id="password-input"
+              style={styles.input}
+              type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+
+          <button type="submit" style={styles.button} disabled={isSubmitting}>
+            {isSubmitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
+          </button>
+
+          {message && (
+            <p
+              role="alert"
+              style={{
+                color: isError ? 'crimson' : 'seagreen',
+                textAlign: 'center',
+                marginTop: 12,
+                marginBottom: 0,
+              }}
+            >
+              {message}
+            </p>
+          )}
+
+          <p style={{ textAlign: 'center', marginTop: 16, marginBottom: 0, color: '#666', fontSize: 14 }}>
+            {mode === 'login' ? "Don't have an account yet? " : 'Already registered? '}
+            <span
+              style={{ color: '#4f46e5', cursor: 'pointer', textDecoration: 'underline' }}
+              onClick={() => {
+                setMode(mode === 'login' ? 'register' : 'login');
+                setMessage('');
+                setIsError(false);
+              }}
+            >
+              {mode === 'login' ? 'Sign up here' : 'Log in here'}
+            </span>
           </p>
-        )}
+        </form>
+      </main>
 
-        <p style={{ textAlign: 'center', marginTop: 16, color: '#666' }}>
-          {mode === 'login' ? "Don't have an account yet? " : 'Already registered? '}
-          <span
-            style={{ color: '#4f46e5', cursor: 'pointer', textDecoration: 'underline' }}
-            onClick={() => {
-              setMode(mode === 'login' ? 'register' : 'login');
-              setMessage('');
-              setIsError(false);
-            }}
-          >
-            {mode === 'login' ? 'Sign up here' : 'Log in here'}
-          </span>
-        </p>
-      </form>
+      <footer style={styles.footer}>
+        Guestify · Curated by Tamar Bernat, Eden Amzallag, Sara Levy &amp; Ester Madar
+      </footer>
     </div>
   );
 
   return (
     <ProtectedRoute auth={auth} fallback={authScreen}>
-      <div style={styles.container}>
-        <div style={styles.card}>
-          <h1 style={styles.title}>Welcome!</h1>
-          <p style={{ textAlign: 'center', color: '#555' }}>{auth?.email}</p>
+      <div style={styles.page}>
+        <header style={styles.header}>
+          <span style={styles.brand}>Guestify</span>
+          <span style={styles.headerTag}>Private Wedding Coordination</span>
+        </header>
 
-          <h2 style={styles.subtitle}>Wedding services</h2>
-          {servicesError ? (
-            <p style={{ color: 'crimson', textAlign: 'center' }}>{servicesError}</p>
-          ) : (
-            <ul style={styles.list}>
-              {services.map((service) => (
-                <li key={service.id} style={styles.listItem}>{service.name}</li>
-              ))}
-            </ul>
+        <main style={styles.main}>
+          {pendingInvitations.length > 0 && (
+            <div
+              role="button"
+              tabIndex={0}
+              aria-expanded={showInvitationDetails}
+              style={{ ...styles.banner, cursor: 'pointer' }}
+              onClick={() => {
+                setShowInvitationDetails(true);
+                setTimeout(() => {
+                  invitationDetailsRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'nearest',
+                  });
+                }, 0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setShowInvitationDetails(true);
+                }
+              }}
+            >
+              <span>
+                You have <strong>{pendingInvitations.length}</strong> pending wedding{' '}
+                {pendingInvitations.length === 1 ? 'invitation' : 'invitations'}.
+              </span>
+              <span style={{ fontWeight: '600', textDecoration: 'underline' }}>
+                {showInvitationDetails ? 'View details' : 'Open invitation details →'}
+              </span>
+            </div>
           )}
 
-          <TaskVendors />
+          {pendingInvitations.length > 0 && showInvitationDetails && (
+            <section
+              ref={invitationDetailsRef}
+              aria-label="Pending invitation details"
+              style={styles.invitationDetailsCard}
+            >
+              <div style={styles.invitationDetailsHeader}>
+                <h2 style={styles.sectionTitle}>Pending Invitation Details</h2>
+                <button
+                  type="button"
+                  style={styles.closeBtn}
+                  onClick={() => setShowInvitationDetails(false)}
+                >
+                  Close
+                </button>
+              </div>
 
-          <VendorForm userId={auth?.userId} />
+              {pendingInvitations.map((inv, index) => (
+                <div key={inv.id ?? index} style={styles.invitationItem}>
+                  <div>
+                    <strong>{inv.event_name || 'Wedding Event'}</strong>
+                  </div>
+                  {inv.event_date && (
+                    <div style={{ fontSize: '13px', color: '#4b5563' }}>
+                      Date: {inv.event_date}
+                    </div>
+                  )}
+                  <div style={{ fontSize: '13px', color: '#92400e' }}>
+                    Status: {inv.status || 'pending'}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
 
-          <button type="button" style={styles.button} onClick={handleLogout}>
-            Log out
-          </button>
-        </div>
+          <div style={styles.workspaceCard}>
+            <div style={styles.cardHeader}>
+              <div style={styles.badge}>Connected</div>
+              <h1 style={styles.title}>
+                {auth?.first_name ? `Welcome back, ${auth.first_name}` : 'Welcome back'}
+              </h1>
+              <p style={styles.subtitle}>{auth?.email}</p>
+            </div>
+
+            <div style={styles.section}>
+              <h2 style={styles.sectionTitle}>Wedding services</h2>
+              {servicesError ? (
+                <p style={{ color: 'crimson', margin: 0 }}>{servicesError}</p>
+              ) : (
+                <ul style={styles.list}>
+                  {services.map((service) => (
+                    <li key={service.id} style={styles.listItem}>
+                      {service.name}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div style={styles.section}>
+              <TaskVendors />
+            </div>
+
+            <div style={styles.section}>
+              <VendorForm userId={auth?.userId} />
+            </div>
+
+            <button type="button" style={styles.button} onClick={handleLogout}>
+              Log out
+            </button>
+          </div>
+        </main>
+
+        <footer style={styles.footer}>
+          Guestify · Curated by Tamar Bernat, Eden Amzallag, Sara Levy &amp; Ester Madar
+        </footer>
       </div>
     </ProtectedRoute>
-  );
   );
 }
 
 const styles = {
-  container: {
+  page: {
     minHeight: '100vh',
+    background: '#faf8f5',
+    fontFamily: "'Inter', 'Segoe UI', Arial, sans-serif",
+    color: '#1a1a2e',
     display: 'flex',
+    flexDirection: 'column',
+  },
+  header: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '18px 36px',
+    background: '#ffffff',
+    borderBottom: '1px solid #ece6de',
+  },
+  brand: {
+    fontSize: '20px',
+    fontWeight: '700',
+    color: '#1a1a2e',
+    letterSpacing: '-0.02em',
+  },
+  headerTag: {
+    fontSize: '13px',
+    color: '#6b7280',
+  },
+  main: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    background: '#f0f2f5',
-    fontFamily: 'Arial, sans-serif',
+    padding: '36px 20px',
+    gap: '20px',
+  },
+  footer: {
+    textAlign: 'center',
+    padding: '18px 20px',
+    fontSize: '12px',
+    color: '#9ca3af',
+    borderTop: '1px solid #ece6de',
+    background: '#ffffff',
   },
   card: {
-    background: 'white',
-    padding: '40px',
+    background: '#ffffff',
+    padding: '36px',
+    borderRadius: '14px',
+    boxShadow: '0 8px 28px rgba(26, 26, 46, 0.07)',
+    border: '1px solid #f0ece6',
+    width: '100%',
+    maxWidth: '400px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '14px',
+    boxSizing: 'border-box',
+  },
+  workspaceCard: {
+    background: '#ffffff',
+    padding: '36px',
+    borderRadius: '14px',
+    boxShadow: '0 8px 28px rgba(26, 26, 46, 0.07)',
+    border: '1px solid #f0ece6',
+    width: '100%',
+    maxWidth: '640px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '20px',
+    boxSizing: 'border-box',
+  },
+  cardHeader: {
+    marginBottom: '4px',
+  },
+  badge: {
+    display: 'inline-block',
+    fontSize: '11px',
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: '0.07em',
+    color: '#4f46e5',
+    background: '#eef2ff',
+    padding: '4px 10px',
+    borderRadius: '999px',
+    marginBottom: '10px',
+  },
+  title: {
+    fontSize: '24px',
+    fontWeight: '700',
+    color: '#1a1a2e',
+    margin: '0 0 6px 0',
+  },
+  subtitle: {
+    fontSize: '14px',
+    color: '#6b7280',
+    margin: '4px 0 0 0',
+  },
+  fieldGroup: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+  },
+  label: {
+    fontSize: '13px',
+    fontWeight: '600',
+    color: '#374151',
+  },
+  section: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+    paddingTop: '14px',
+    borderTop: '1px solid #f0ece6',
+  },
+  sectionTitle: {
+    fontSize: '16px',
+    fontWeight: '600',
+    color: '#1a1a2e',
+    margin: 0,
+  },
+  banner: {
+    width: '100%',
+    maxWidth: '640px',
+    background: '#fffbeb',
+    border: '1px solid #fcd34d',
+    color: '#92400e',
+    padding: '14px 18px',
     borderRadius: '12px',
-    boxShadow: '0 4px 20px rgba(0,0,0,0.1)',
-    width: '360px',
+    fontSize: '14px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    boxSizing: 'border-box',
+  },
+  invitationDetailsCard: {
+    width: '100%',
+    maxWidth: '640px',
+    background: '#ffffff',
+    border: '1px solid #f0ece6',
+    borderRadius: '14px',
+    padding: '24px',
+    boxShadow: '0 8px 28px rgba(26, 26, 46, 0.07)',
     display: 'flex',
     flexDirection: 'column',
     gap: '12px',
+    boxSizing: 'border-box',
   },
-  title: {
-    textAlign: 'center',
-    color: '#1a1a2e',
-    marginBottom: '8px',
+  invitationDetailsHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+  },
+  invitationItem: {
+    background: '#faf8f5',
+    border: '1px solid #ece6de',
+    borderRadius: '10px',
+    padding: '14px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+  },
+  closeBtn: {
+    background: 'transparent',
+    border: '1px solid #d1d5db',
+    borderRadius: '6px',
+    padding: '6px 10px',
+    fontSize: '12px',
+    cursor: 'pointer',
+    color: '#374151',
+  },
+  list: {
+    listStyle: 'none',
+    padding: 0,
+    margin: 0,
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+  },
+  listItem: {
+    background: '#eef2ff',
+    color: '#3730a3',
+    padding: '6px 12px',
+    borderRadius: '999px',
+    fontSize: '13px',
   },
   subtitle: {
     fontSize: '18px',
@@ -238,19 +603,24 @@ const styles = {
     fontSize: '14px',
   },
   input: {
-    padding: '12px',
+    padding: '12px 14px',
     borderRadius: '8px',
-    border: '1px solid #ddd',
-    fontSize: '16px',
+    border: '1px solid #d1d5db',
+    fontSize: '15px',
     outline: 'none',
+    background: '#ffffff',
+    color: '#111827',
+    width: '100%',
+    boxSizing: 'border-box',
   },
   button: {
-    padding: '12px',
+    padding: '12px 16px',
     background: '#4f46e5',
-    color: 'white',
+    color: '#ffffff',
     border: 'none',
     borderRadius: '8px',
-    fontSize: '16px',
+    fontSize: '15px',
+    fontWeight: '600',
     cursor: 'pointer',
     marginTop: '4px',
   },
