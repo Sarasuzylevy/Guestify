@@ -1,4 +1,4 @@
-﻿import os
+import os
 import smtplib
 from email.message import EmailMessage
 
@@ -52,12 +52,12 @@ def send_welcome_email(to_email: str, first_name: str, last_name: str) -> None:
     full_name = f"{first_name} {last_name}".strip()
     subject = f"Welcome to Guestify, {first_name}!"
     body = (
-        f"Bonjour {full_name},\n\n"
-        f"Merci {full_name} d'avoir souscrit chez Guestify !\n"
-        "Votre compte a bien été créé. Vous pouvez dès maintenant vous connecter "
-        "et commencer à organiser votre mariage et gérer vos invités.\n\n"
-        "À très bientôt,\n"
-        "L'équipe Guestify"
+        f"Hello {full_name},\n\n"
+        f"Thank you {full_name} for signing up with Guestify!\n"
+        "Your account has been created. You can now log in "
+        "and start planning your wedding and managing your guests.\n\n"
+        "See you soon,\n"
+        "The Guestify Team"
     )
 
     if not smtp_user or not smtp_password:
