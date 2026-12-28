@@ -582,6 +582,26 @@ const styles = {
     borderRadius: '999px',
     fontSize: '13px',
   },
+  subtitle: {
+    fontSize: '18px',
+    color: '#1a1a2e',
+    margin: '8px 0 0',
+  },
+  list: {
+    listStyle: 'none',
+    padding: 0,
+    margin: 0,
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+  },
+  listItem: {
+    background: '#eef2ff',
+    color: '#3730a3',
+    padding: '6px 12px',
+    borderRadius: '999px',
+    fontSize: '14px',
+  },
   input: {
     padding: '12px 14px',
     borderRadius: '8px',
