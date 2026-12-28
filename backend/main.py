@@ -53,11 +53,11 @@ class RegisterCredentials(BaseModel):
 
 def send_welcome_email(to_email: str, first_name: str, last_name: str) -> None:
     """Task #100: Send a personalized welcome email after successful registration."""
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_user = os.getenv("SMTP_USER", "")
-    smtp_password = os.getenv("SMTP_PASSWORD", "")
-    smtp_from = os.getenv("SMTP_FROM", smtp_user)
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587").strip())
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", "").replace(" ", "").strip()
+    smtp_from = os.getenv("SMTP_FROM", smtp_user).strip()
 
     full_name = f"{first_name} {last_name}".strip()
     subject = f"Welcome to Guestify, {first_name}!"
@@ -84,10 +84,17 @@ def send_welcome_email(to_email: str, first_name: str, last_name: str) -> None:
     msg.set_content(body)
 
     try:
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_password)
-            server.send_message(msg)
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
+                server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+                server.login(smtp_user, smtp_password)
+                server.send_message(msg)
         print(f"[WELCOME EMAIL] Sent successfully to {to_email}")
     except Exception as exc:
         print(f"[WELCOME EMAIL ERROR] Failed to send to {to_email}: {exc}")
@@ -186,6 +193,8 @@ def login(credentials: UserCredentials):
         "first_name": user.get("first_name"),
         "last_name": user.get("last_name"),
     }
+
+
 @app.get("/api/invitations/pending")
 def get_pending_invitations(email: str):
     """
