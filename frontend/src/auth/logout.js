@@ -1,11 +1,6 @@
-import { writeAuthSession } from './authStorage';
+import { clearUserScopedCache } from './authStorage';
 
 export function clearClientSession(setAuth) {
-  writeAuthSession(null);
-  try {
-    sessionStorage.clear();
-  } catch {
-    // מתעלם משגיאות אחסון בסביבות מוגבלות
-  }
+  clearUserScopedCache();
   setAuth(null);
 }
