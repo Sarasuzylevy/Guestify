@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
@@ -19,9 +20,13 @@ function App() {
   const [isError, setIsError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [auth, setAuth] = useState(() => readAuthSession());
+  const [activeSpace, setActiveSpace] = useState('guest');
   const [services, setServices] = useState([]);
   const [servicesError, setServicesError] = useState('');
   const [pendingInvitations, setPendingInvitations] = useState([]);
+  const [receivedInvitations, setReceivedInvitations] = useState([]);
+  const [invitationsLoading, setInvitationsLoading] = useState(false);
+  const [invitationsError, setInvitationsError] = useState('');
   const [showInvitationDetails, setShowInvitationDetails] = useState(false);
   const invitationDetailsRef = useRef(null);
 
@@ -61,6 +66,39 @@ function App() {
       .catch(() => setPendingInvitations([]));
   }, [auth]);
 
+  // User Story #20: load received invitations sorted from most recent to oldest
+  useEffect(() => {
+    if (!auth?.email) {
+      setReceivedInvitations([]);
+      setInvitationsError('');
+      return;
+    }
+
+    setInvitationsLoading(true);
+    setInvitationsError('');
+
+    fetch(`${SERVER_URL}/api/invitations/received?email=${encodeURIComponent(auth.email)}`)
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then((data) => {
+        const list = Array.isArray(data.invitations) ? [...data.invitations] : [];
+        list.sort((a, b) => {
+          const dateA = a.event_date ? new Date(a.event_date).getTime() : 0;
+          const dateB = b.event_date ? new Date(b.event_date).getTime() : 0;
+          if (dateB !== dateA) return dateB - dateA;
+          return (b.id ?? 0) - (a.id ?? 0);
+        });
+        setReceivedInvitations(list);
+      })
+      .catch(() => {
+        setInvitationsError('Unable to load received invitations.');
+        setReceivedInvitations([]);
+      })
+      .finally(() => setInvitationsLoading(false));
+  }, [auth]);
+
   const handleLogout = () => {
     clearClientSession(setAuth);
     setFirstName('');
@@ -69,7 +107,10 @@ function App() {
     setPassword('');
     setMessage('');
     setIsError(false);
+    setActiveSpace('guest');
     setPendingInvitations([]);
+    setReceivedInvitations([]);
+    setInvitationsError('');
     setShowInvitationDetails(false);
     setMode('login');
   };
@@ -97,6 +138,7 @@ function App() {
       }
 
       setAuth(result.session);
+      setActiveSpace('guest');
       setMessage('Login successful');
       setIsError(false);
       setPassword('');
@@ -359,28 +401,82 @@ function App() {
               <p style={styles.subtitle}>{auth?.email}</p>
             </div>
 
-            <div style={styles.section}>
-              <h2 style={styles.sectionTitle}>Wedding services</h2>
-              {servicesError ? (
-                <p style={{ color: 'crimson', margin: 0 }}>{servicesError}</p>
-              ) : (
-                <ul style={styles.list}>
-                  {services.map((service) => (
-                    <li key={service.id} style={styles.listItem}>
-                      {service.name}
-                    </li>
-                  ))}
-                </ul>
-              )}
+            <div style={styles.tabBar} role="tablist" aria-label="Workspace spaces">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSpace === 'guest'}
+                style={activeSpace === 'guest' ? styles.activeTabBtn : styles.tabBtn}
+                onClick={() => setActiveSpace('guest')}
+              >
+                Guest
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSpace === 'vendor'}
+                style={activeSpace === 'vendor' ? styles.activeTabBtn : styles.tabBtn}
+                onClick={() => setActiveSpace('vendor')}
+              >
+                Vendor
+              </button>
             </div>
 
-            <div style={styles.section}>
-              <TaskVendors />
-            </div>
+            {activeSpace === 'guest' ? (
+              <>
+                <div style={styles.section}>
+                  <h2 style={styles.sectionTitle}>Received Invitations</h2>
+                  {invitationsLoading ? (
+                    <p style={styles.subtitle}>Loading received invitations...</p>
+                  ) : invitationsError ? (
+                    <p style={{ color: 'crimson', margin: 0 }}>{invitationsError}</p>
+                  ) : receivedInvitations.length === 0 ? (
+                    <p style={styles.subtitle}>No received invitations yet.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {receivedInvitations.map((inv, index) => (
+                        <div key={inv.id ?? index} style={styles.invitationItem}>
+                          <div>
+                            <strong>{inv.event_name || 'Wedding Event'}</strong>
+                          </div>
+                          {inv.event_date && (
+                            <div style={{ fontSize: '13px', color: '#4b5563' }}>
+                              Date: {inv.event_date}
+                            </div>
+                          )}
+                          <div style={{ fontSize: '13px', color: '#92400e' }}>
+                            Status: {inv.status || 'pending'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
-            <div style={styles.section}>
-              <VendorForm userId={auth?.userId} />
-            </div>
+                <div style={styles.section}>
+                  <h2 style={styles.sectionTitle}>Wedding services</h2>
+                  {servicesError ? (
+                    <p style={{ color: 'crimson', margin: 0 }}>{servicesError}</p>
+                  ) : (
+                    <ul style={styles.list}>
+                      {services.map((service) => (
+                        <li key={service.id} style={styles.listItem}>
+                          {service.name}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div style={styles.section}>
+                  <TaskVendors />
+                </div>
+              </>
+            ) : (
+              <div style={styles.section}>
+                <VendorForm userId={auth?.userId} />
+              </div>
+            )}
 
             <button type="button" style={styles.button} onClick={handleLogout}>
               Log out
@@ -515,6 +611,32 @@ const styles = {
     color: '#1a1a2e',
     margin: 0,
   },
+  tabBar: {
+    display: 'flex',
+    gap: '8px',
+  },
+  tabBtn: {
+    flex: 1,
+    padding: '10px 14px',
+    background: '#f3f4f6',
+    color: '#374151',
+    border: '1px solid #e5e7eb',
+    borderRadius: '8px',
+    fontSize: '14px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
+  activeTabBtn: {
+    flex: 1,
+    padding: '10px 14px',
+    background: '#eef2ff',
+    color: '#4f46e5',
+    border: '1px solid #4f46e5',
+    borderRadius: '8px',
+    fontSize: '14px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
   banner: {
     width: '100%',
     maxWidth: '640px',
@@ -581,26 +703,6 @@ const styles = {
     padding: '6px 12px',
     borderRadius: '999px',
     fontSize: '13px',
-  },
-  subtitle: {
-    fontSize: '18px',
-    color: '#1a1a2e',
-    margin: '8px 0 0',
-  },
-  list: {
-    listStyle: 'none',
-    padding: 0,
-    margin: 0,
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: '8px',
-  },
-  listItem: {
-    background: '#eef2ff',
-    color: '#3730a3',
-    padding: '6px 12px',
-    borderRadius: '999px',
-    fontSize: '14px',
   },
   input: {
     padding: '12px 14px',
