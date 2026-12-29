@@ -1,4 +1,8 @@
 ﻿import os
+import smtplib
+from email.message import EmailMessage
+from workspace_seed import seed_user_workspace
+
 import bcrypt
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
@@ -182,6 +186,27 @@ def delete_user_task(task_id: int, user_id: str = Query(...)):
     )
     return {"message": "Task deleted"}
 
+@app.post("/api/register")
+def register(credentials: UserCredentials):
+    email = credentials.email.strip().lower()
+    password = credentials.password
+
+    existing = supabase.table("users").select("id").eq("email", email).execute()
+    if existing.data:
+        raise HTTPException(status_code=400, detail="Email address is already registered")
+
+    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+    inserted = (
+        supabase.table("users")
+        .insert({"email": email, "password_hash": password_hash})
+        .execute()
+    )
+    user_id = inserted.data[0]["id"] if inserted.data else None
+    if user_id:
+        seed_user_workspace(supabase, user_id)
+
+    return {"message": "Registration successful", "user_id": user_id}
 
 @app.get("/api/services")
 def list_services():
