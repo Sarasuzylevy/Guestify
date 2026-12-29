@@ -1,13 +1,12 @@
 ﻿import os
-import smtplib
-from email.message import EmailMessage
-
 import bcrypt
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from supabase import Client, create_client
+
+from auth_utils import assert_record_owner, require_user_id
 
 load_dotenv()
 
@@ -44,65 +43,144 @@ class UserCredentials(BaseModel):
     password: str
 
 
-class RegisterCredentials(BaseModel):
-    first_name: str
-    last_name: str
-    email: str
-    password: str
+class TaskCreate(BaseModel):
+    user_id: str
+    title: str
+    category: str = "General"
 
 
-def send_welcome_email(to_email: str, first_name: str, last_name: str) -> None:
-    """Task #100: Send a personalized welcome email after successful registration."""
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
-    smtp_port = int(os.getenv("SMTP_PORT", "587").strip())
-    smtp_user = os.getenv("SMTP_USER", "").strip()
-    smtp_password = os.getenv("SMTP_PASSWORD", "").replace(" ", "").strip()
-    smtp_from = os.getenv("SMTP_FROM", smtp_user).strip()
-
-    full_name = f"{first_name} {last_name}".strip()
-    subject = f"Welcome to Guestify, {first_name}!"
-    body = (
-        f"Hello {full_name},\n\n"
-        f"Thank you {full_name} for signing up with Guestify!\n"
-        "Your account has been created. You can now log in "
-        "and start planning your wedding and managing your guests.\n\n"
-        "See you soon,\n"
-        "The Guestify Team"
-    )
-
-    if not smtp_user or not smtp_password:
-        print(
-            f"[WELCOME EMAIL - DEV MODE] Would send to {to_email} | "
-            f"Subject: {subject} | Body: {body}"
-        )
-        return
-
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = smtp_from
-    msg["To"] = to_email
-    msg.set_content(body)
-
-    try:
-        if smtp_port == 465:
-            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
-                server.login(smtp_user, smtp_password)
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
-                server.ehlo()
-                server.starttls()
-                server.ehlo()
-                server.login(smtp_user, smtp_password)
-                server.send_message(msg)
-        print(f"[WELCOME EMAIL] Sent successfully to {to_email}")
-    except Exception as exc:
-        print(f"[WELCOME EMAIL ERROR] Failed to send to {to_email}: {exc}")
+class TaskUpdate(BaseModel):
+    user_id: str
+    is_completed: bool
 
 
 @app.get("/")
 def health_check():
     return {"status": "Backend Guestify connected to Supabase"}
+
+
+@app.post("/api/register")
+def register(credentials: UserCredentials):
+    email = credentials.email.strip().lower()
+    password = credentials.password
+
+    existing = supabase.table("users").select("id").eq("email", email).execute()
+    if existing.data:
+        raise HTTPException(status_code=400, detail="Email address is already registered")
+
+    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+    inserted = (
+        supabase.table("users")
+        .insert({"email": email, "password_hash": password_hash})
+        .execute()
+    )
+    user_id = inserted.data[0]["id"] if inserted.data else None
+    return {"message": "Registration successful", "user_id": user_id}
+
+
+@app.post("/api/login")
+def login(credentials: UserCredentials):
+    email = credentials.email.strip().lower()
+    password = credentials.password
+
+    result = supabase.table("users").select("id, email, password_hash").eq("email", email).execute()
+    if not result.data:
+        raise unauthorized_login_error()
+
+    user = result.data[0]
+    password_hash = user.get("password_hash")
+    if not password_hash:
+        raise unauthorized_login_error()
+
+    password_matches = bcrypt.checkpw(
+        password.encode("utf-8"),
+        password_hash.encode("utf-8"),
+    )
+    if not password_matches:
+        raise unauthorized_login_error()
+
+    return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
+
+
+@app.get("/api/tasks")
+def list_user_tasks(user_id: str = Query(...)):
+    owner_id = require_user_id(user_id)
+    result = (
+        supabase.table("user_tasks")
+        .select("id, user_id, title, category, is_completed, sort_order")
+        .eq("user_id", owner_id)
+        .order("sort_order")
+        .execute()
+    )
+    return {"tasks": result.data}
+
+
+@app.post("/api/tasks")
+def create_user_task(payload: TaskCreate):
+    owner_id = require_user_id(payload.user_id)
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Task title is required")
+
+    inserted = (
+        supabase.table("user_tasks")
+        .insert({
+            "user_id": owner_id,
+            "title": title,
+            "category": payload.category.strip() or "General",
+        })
+        .execute()
+    )
+    return {"task": inserted.data[0] if inserted.data else None}
+
+
+@app.patch("/api/tasks/{task_id}")
+def update_user_task(task_id: int, payload: TaskUpdate):
+    owner_id = require_user_id(payload.user_id)
+    existing = (
+        supabase.table("user_tasks")
+        .select("id, user_id")
+        .eq("id", task_id)
+        .execute()
+    )
+    if not existing.data:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    assert_record_owner(existing.data[0].get("user_id"), owner_id)
+
+    updated = (
+        supabase.table("user_tasks")
+        .update({"is_completed": payload.is_completed})
+        .eq("id", task_id)
+        .eq("user_id", owner_id)
+        .execute()
+    )
+    return {"task": updated.data[0] if updated.data else None}
+
+
+@app.delete("/api/tasks/{task_id}")
+def delete_user_task(task_id: int, user_id: str = Query(...)):
+    owner_id = require_user_id(user_id)
+    existing = (
+        supabase.table("user_tasks")
+        .select("id, user_id")
+        .eq("id", task_id)
+        .execute()
+    )
+    if not existing.data:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    assert_record_owner(existing.data[0].get("user_id"), owner_id)
+
+    (
+        supabase.table("user_tasks")
+        .delete()
+        .eq("id", task_id)
+        .eq("user_id", owner_id)
+        .execute()
+    )
+    return {"message": "Task deleted"}
 
 
 @app.get("/api/services")
@@ -115,12 +193,6 @@ def list_services():
     )
     return {"services": result.data}
 
-
-# ---------------------------------------------------------------------------
-# Vendors (User Story #45, Task #110)
-# A vendor must pick at least one service, and only from the official list.
-# The rule is checked here AND in the database function save_vendor().
-# ---------------------------------------------------------------------------
 
 class VendorForm(BaseModel):
     user_id: str
@@ -136,11 +208,11 @@ def _official_service_ids() -> set[int]:
 
 @app.get("/api/vendors/me")
 def get_my_vendor(user_id: str):
-    """Return the vendor profile of this account, so the form can be reopened."""
+    owner_id = require_user_id(user_id)
     vendor = (
         supabase.table("vendors")
         .select("id, business_name, area")
-        .eq("owner_user_id", user_id)
+        .eq("owner_user_id", owner_id)
         .execute()
     )
     if not vendor.data:
@@ -159,12 +231,11 @@ def get_my_vendor(user_id: str):
 
 @app.post("/api/vendors")
 def save_vendor(form: VendorForm):
+    owner_id = require_user_id(form.user_id)
     business_name = form.business_name.strip()
     area = form.area.strip()
     service_ids = sorted(set(form.service_ids))
 
-    if not form.user_id.strip():
-        raise HTTPException(status_code=401, detail="Please sign in first")
     if len(business_name) < 2 or len(area) < 2:
         raise HTTPException(status_code=400, detail="Business name and area are required")
     if not service_ids:
@@ -179,7 +250,7 @@ def save_vendor(form: VendorForm):
         result = supabase.rpc(
             "save_vendor",
             {
-                "p_owner_user_id": form.user_id.strip(),
+                "p_owner_user_id": owner_id,
                 "p_business_name": business_name,
                 "p_area": area,
                 "p_service_ids": service_ids,
@@ -190,11 +261,6 @@ def save_vendor(form: VendorForm):
 
     return {"message": "Vendor profile saved", "vendor_id": result.data}
 
-
-# ---------------------------------------------------------------------------
-# Vendor matching (User Story #46, Task #113)
-# Returns only the vendors whose services include this exact task.
-# ---------------------------------------------------------------------------
 
 @app.get("/api/vendors")
 def list_vendors_for_service(service_id: int):
@@ -215,41 +281,8 @@ def list_vendors_for_service(service_id: int):
                 "id": row["id"],
                 "business_name": row["business_name"],
                 "area": row["area"],
-                "services": [
-                    offer["services"]["name"]
-                    for offer in (row.get("offers") or [])
-                    if offer.get("services")
-                ],
+                "services": sorted(o["services"]["name"] for o in row["offers"]),
             }
-            for row in (result.data or [])
+            for row in result.data
         ]
     }
-
-
-# ---------------------------------------------------------------------------
-# Received invitations (User Story #20)
-# Returns received invitations ordered from most recent to oldest.
-# ---------------------------------------------------------------------------
-
-@app.get("/api/invitations/received")
-def list_received_invitations(email: str):
-    normalized_email = email.strip().lower()
-    if not normalized_email:
-        raise HTTPException(status_code=400, detail="Email is required")
-
-    try:
-        result = (
-            supabase.table("invitations")
-            .select("id, guest_email, event_name, event_date, status")
-            .eq("guest_email", normalized_email)
-            .order("event_date", desc=True)
-            .order("id", desc=True)
-            .execute()
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="Unable to load received invitations",
-        ) from exc
-
-    return {"invitations": result.data or []}
