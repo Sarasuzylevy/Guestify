@@ -1,4 +1,4 @@
-import os
+﻿import os
 import smtplib
 from email.message import EmailMessage
 
@@ -213,4 +213,43 @@ def list_vendors_for_service(service_id: int):
         "vendors": [
             {
                 "id": row["id"],
-                "business_name": row["
+                "business_name": row["business_name"],
+                "area": row["area"],
+                "services": [
+                    offer["services"]["name"]
+                    for offer in (row.get("offers") or [])
+                    if offer.get("services")
+                ],
+            }
+            for row in (result.data or [])
+        ]
+    }
+
+
+# ---------------------------------------------------------------------------
+# Received invitations (User Story #20)
+# Returns received invitations ordered from most recent to oldest.
+# ---------------------------------------------------------------------------
+
+@app.get("/api/invitations/received")
+def list_received_invitations(email: str):
+    normalized_email = email.strip().lower()
+    if not normalized_email:
+        raise HTTPException(status_code=400, detail="Email is required")
+
+    try:
+        result = (
+            supabase.table("invitations")
+            .select("id, guest_email, event_name, event_date, status")
+            .eq("guest_email", normalized_email)
+            .order("event_date", desc=True)
+            .order("id", desc=True)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Unable to load received invitations",
+        ) from exc
+
+    return {"invitations": result.data or []}
