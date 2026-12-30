@@ -1,5 +1,7 @@
 ﻿import os
 import smtplib
+import uuid
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from workspace_seed import seed_user_workspace
 
@@ -310,4 +312,63 @@ def list_vendors_for_service(service_id: int):
             }
             for row in result.data
         ]
+    }
+class VendorEligibilityRequest(BaseModel):
+    user_id: str
+    initialize_draft: bool = True
+
+
+@app.post("/api/vendors/eligibility")
+def check_vendor_eligibility(payload: VendorEligibilityRequest):
+    owner_id = require_user_id(payload.user_id)
+
+    # 1. Verify the user exists in Supabase
+    user_res = (
+        supabase.table("users")
+        .select("id, email")
+        .eq("id", owner_id)
+        .execute()
+    )
+    if not user_res.data:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # 2. Check existing vendor profile (multiple services/spaces are allowed)
+    existing_vendor_res = (
+        supabase.table("vendors")
+        .select("id, business_name, area")
+        .eq("owner_user_id", owner_id)
+        .execute()
+    )
+    existing_vendor = existing_vendor_res.data[0] if existing_vendor_res.data else None
+
+    existing_service_ids = []
+    if existing_vendor:
+        links_res = (
+            supabase.table("vendor_services")
+            .select("service_id")
+            .eq("vendor_id", existing_vendor["id"])
+            .execute()
+        )
+        existing_service_ids = [row["service_id"] for row in links_res.data]
+
+    # 3. Optionally initialize a draft vendor registration session
+    draft_session = None
+    if payload.initialize_draft:
+        draft_session = {
+            "session_id": str(uuid.uuid4()),
+            "user_id": owner_id,
+            "status": "draft",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "business_name": existing_vendor["business_name"] if existing_vendor else "",
+            "area": existing_vendor["area"] if existing_vendor else "",
+            "service_ids": existing_service_ids,
+        }
+
+    return {
+        "eligible": True,
+        "allow_multiple_services": True,
+        "has_existing_vendor": existing_vendor is not None,
+        "existing_vendor_id": existing_vendor["id"] if existing_vendor else None,
+        "existing_service_ids": existing_service_ids,
+        "draft_session": draft_session,
     }
