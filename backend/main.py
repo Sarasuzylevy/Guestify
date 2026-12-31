@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 ﻿import os
+=======
+import os
+>>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0
 import smtplib
 from email.message import EmailMessage
 from workspace_seed import seed_user_workspace
@@ -80,6 +84,9 @@ def register(credentials: UserCredentials):
         .execute()
     )
     user_id = inserted.data[0]["id"] if inserted.data else None
+    if user_id:
+        seed_user_workspace(supabase, user_id)
+
     return {"message": "Registration successful", "user_id": user_id}
 
 
@@ -105,6 +112,27 @@ def login(credentials: UserCredentials):
         raise unauthorized_login_error()
 
     return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
+
+
+@app.get("/api/tasks/prepopulated")
+def list_prepopulated_tasks():
+    result = (
+        supabase.table("services")
+        .select("id, name, sort_order")
+        .order("sort_order")
+        .execute()
+    )
+    return {
+        "tasks": [
+            {
+                "id": row["id"],
+                "title": row["name"],
+                "category": "Wedding Services",
+                "sort_order": row.get("sort_order", 0),
+            }
+            for row in (result.data or [])
+        ]
+    }
 
 
 @app.get("/api/tasks/categories")
@@ -206,27 +234,6 @@ def delete_user_task(task_id: int, user_id: str = Query(...)):
     )
     return {"message": "Task deleted"}
 
-@app.post("/api/register")
-def register(credentials: UserCredentials):
-    email = credentials.email.strip().lower()
-    password = credentials.password
-
-    existing = supabase.table("users").select("id").eq("email", email).execute()
-    if existing.data:
-        raise HTTPException(status_code=400, detail="Email address is already registered")
-
-    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-    inserted = (
-        supabase.table("users")
-        .insert({"email": email, "password_hash": password_hash})
-        .execute()
-    )
-    user_id = inserted.data[0]["id"] if inserted.data else None
-    if user_id:
-        seed_user_workspace(supabase, user_id)
-
-    return {"message": "Registration successful", "user_id": user_id}
 
 @app.get("/api/services")
 def list_services():
@@ -330,4 +337,8 @@ def list_vendors_for_service(service_id: int):
             }
             for row in result.data
         ]
+<<<<<<< HEAD
     }
+=======
+    }
+>>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0
