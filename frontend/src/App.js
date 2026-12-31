@@ -6,7 +6,7 @@ import { clearClientSession } from './auth/logout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { VendorForm } from './components/VendorForm';
 import { TaskVendors } from './components/TaskVendors';
-
+import { VendorRegistrationModal } from './components/VendorRegistrationModal';
 const SERVER_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8000';
 
 function App() {
@@ -28,6 +28,8 @@ function App() {
   const [invitationsError, setInvitationsError] = useState('');
   const [showInvitationDetails, setShowInvitationDetails] = useState(false);
   const invitationDetailsRef = useRef(null);
+const [isVendorModalOpen, setIsVendorModalOpen] = useState(false);
+  const [registeredVendor, setRegisteredVendor] = useState(null);
 
   // User Story #22: Pre-populated task list opened via "+" button
   const [showPrepopulatedTasks, setShowPrepopulatedTasks] = useState(false);
@@ -35,7 +37,6 @@ function App() {
   const [prepopulatedLoading, setPrepopulatedLoading] = useState(false);
   const [prepopulatedError, setPrepopulatedError] = useState('');
   const [taskActionMessage, setTaskActionMessage] = useState('');
-
   useEffect(() => {
     writeAuthSession(auth);
   }, [auth]);
@@ -164,6 +165,8 @@ function App() {
     setReceivedInvitations([]);
     setInvitationsError('');
     setShowInvitationDetails(false);
+    setIsVendorModalOpen(false);
+    setRegisteredVendor(null);
     setShowPrepopulatedTasks(false);
     setPrepopulatedTasks([]);
     setPrepopulatedError('');
@@ -586,6 +589,64 @@ function App() {
               </>
             ) : (
               <div style={styles.section}>
+                <div
+                  style={{
+                    background: '#FBF6F4',
+                    border: '1px solid #ECDCD9',
+                    borderRadius: '12px',
+                    padding: '20px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.08em',
+                        color: '#9E5D6D',
+                      }}
+                    >
+                      Partner Network · Guestify Atelier
+                    </div>
+                    <h2 style={{ ...styles.sectionTitle, marginTop: '4px', color: '#4E3940' }}>
+                      Showcase your studio on Guestify
+                    </h2>
+                    <p style={{ ...styles.subtitle, color: '#665057' }}>
+                      Publish an editorial portfolio and connect directly with couples across Israel.
+                    </p>
+                  </div>
+
+                  {registeredVendor && (
+                    <div
+                      role="status"
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        background: '#EFF7F3',
+                        border: '1px solid #C9E0D5',
+                        color: '#2F6B54',
+                        fontSize: '13px',
+                      }}
+                    >
+                      Vendor space created for <strong>{registeredVendor.businessName}</strong> (
+                      {registeredVendor.location} · {registeredVendor.services.join(', ')}).
+                    </div>
+                  )}
+
+                  <div>
+                    <button
+                      type="button"
+                      style={{ ...styles.button, background: '#9E5D6D', marginTop: 0 }}
+                      onClick={() => setIsVendorModalOpen(true)}
+                    >
+                      Create Vendor Space →
+                    </button>
+                  </div>
+                </div>
                 <VendorForm userId={auth?.userId} />
               </div>
             )}
@@ -595,7 +656,12 @@ function App() {
             </button>
           </div>
         </main>
-
+<VendorRegistrationModal
+          isOpen={isVendorModalOpen}
+          onClose={() => setIsVendorModalOpen(false)}
+          currentUser={auth}
+          onRegisterVendor={(vendor) => setRegisteredVendor(vendor)}
+        />
         <footer style={styles.footer}>
           Guestify · Curated by Tamar Bernat, Eden Amzallag, Sara Levy &amp; Ester Madar
         </footer>
