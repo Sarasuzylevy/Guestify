@@ -107,16 +107,36 @@ def login(credentials: UserCredentials):
     return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
 
 
-@app.get("/api/tasks")
-def list_user_tasks(user_id: str = Query(...)):
+@app.get("/api/tasks/categories")
+def list_task_categories(user_id: str = Query(...)):
     owner_id = require_user_id(user_id)
     result = (
         supabase.table("user_tasks")
-        .select("id, user_id, title, category, is_completed, sort_order")
+        .select("category")
         .eq("user_id", owner_id)
-        .order("sort_order")
         .execute()
     )
+    categories = sorted({row["category"] for row in (result.data or []) if row.get("category")})
+    return {"categories": categories}
+
+
+@app.get("/api/tasks")
+def list_user_tasks(
+    user_id: str = Query(...),
+    category: str | None = Query(default=None),
+):
+    owner_id = require_user_id(user_id)
+    query = (
+        supabase.table("user_tasks")
+        .select("id, user_id, title, category, is_completed, sort_order")
+        .eq("user_id", owner_id)
+    )
+
+    cleaned_category = (category or "").strip()
+    if cleaned_category and cleaned_category.lower() != "all":
+        query = query.eq("category", cleaned_category)
+
+    result = query.order("sort_order").execute()
     return {"tasks": result.data}
 
 
