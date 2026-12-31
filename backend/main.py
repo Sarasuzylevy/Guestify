@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 ﻿import os
+=======
+import os
+>>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0
 import smtplib
 from email.message import EmailMessage
 from workspace_seed import seed_user_workspace
@@ -333,4 +337,8 @@ def list_vendors_for_service(service_id: int):
             }
             for row in result.data
         ]
+<<<<<<< HEAD
     }
+=======
+    }
+>>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0
