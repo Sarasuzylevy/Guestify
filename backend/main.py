@@ -346,3 +346,4 @@ def list_vendors_for_service(service_id: int):
             for row in result.data
         ]
     }
+    }
