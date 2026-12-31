@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from 'react';
 import { readAuthSession, writeAuthSession } from './auth/authStorage';
 import { loginWithEmailPassword } from './auth/signInClient';
@@ -29,6 +28,14 @@ function App() {
   const [invitationsError, setInvitationsError] = useState('');
   const [showInvitationDetails, setShowInvitationDetails] = useState(false);
   const invitationDetailsRef = useRef(null);
+
+  // User Story #22 & #23: Pre-populated task list opened via "+" button (restricted to official list)
+  const [showPrepopulatedTasks, setShowPrepopulatedTasks] = useState(false);
+  const [prepopulatedTasks, setPrepopulatedTasks] = useState([]);
+  const [prepopulatedLoading, setPrepopulatedLoading] = useState(false);
+  const [prepopulatedError, setPrepopulatedError] = useState('');
+  const [taskActionMessage, setTaskActionMessage] = useState('');
+  const [taskActionError, setTaskActionError] = useState(false);
 
   useEffect(() => {
     writeAuthSession(auth);
@@ -99,6 +106,63 @@ function App() {
       .finally(() => setInvitationsLoading(false));
   }, [auth]);
 
+  const handleOpenPrepopulatedTasks = () => {
+    const nextState = !showPrepopulatedTasks;
+    setShowPrepopulatedTasks(nextState);
+    setTaskActionMessage('');
+    setTaskActionError(false);
+
+    if (!nextState) return;
+
+    setPrepopulatedLoading(true);
+    setPrepopulatedError('');
+
+    fetch(`${SERVER_URL}/api/tasks/prepopulated`)
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then((data) => {
+        setPrepopulatedTasks(data.tasks || []);
+      })
+      .catch(() => {
+        setPrepopulatedError('Unable to load the pre-populated task list.');
+        setPrepopulatedTasks([]);
+      })
+      .finally(() => setPrepopulatedLoading(false));
+  };
+
+  const handleAddPrepopulatedTask = async (task) => {
+    if (!auth?.userId) return;
+    setTaskActionMessage('');
+    setTaskActionError(false);
+
+    try {
+      const response = await fetch(`${SERVER_URL}/api/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: auth.userId,
+          title: task.title,
+          category: task.category || 'Wedding Services',
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTaskActionError(true);
+        setTaskActionMessage(data.detail || `Unable to add "${task.title}".`);
+        return;
+      }
+
+      setTaskActionError(false);
+      setTaskActionMessage(`"${task.title}" added to your task list.`);
+    } catch {
+      setTaskActionError(true);
+      setTaskActionMessage(`Unable to add "${task.title}".`);
+    }
+  };
+
   const handleLogout = () => {
     clearClientSession(setAuth);
     setFirstName('');
@@ -112,6 +176,11 @@ function App() {
     setReceivedInvitations([]);
     setInvitationsError('');
     setShowInvitationDetails(false);
+    setShowPrepopulatedTasks(false);
+    setPrepopulatedTasks([]);
+    setPrepopulatedError('');
+    setTaskActionMessage('');
+    setTaskActionError(false);
     setMode('login');
   };
 
@@ -454,7 +523,19 @@ function App() {
                 </div>
 
                 <div style={styles.section}>
-                  <h2 style={styles.sectionTitle}>Wedding services</h2>
+                  <div style={styles.sectionHeaderRow}>
+                    <h2 style={styles.sectionTitle}>Wedding services</h2>
+                    <button
+                      type="button"
+                      aria-label="Open pre-populated task list"
+                      aria-expanded={showPrepopulatedTasks}
+                      style={styles.plusBtn}
+                      onClick={handleOpenPrepopulatedTasks}
+                    >
+                      +
+                    </button>
+                  </div>
+
                   {servicesError ? (
                     <p style={{ color: 'crimson', margin: 0 }}>{servicesError}</p>
                   ) : (
@@ -465,6 +546,56 @@ function App() {
                         </li>
                       ))}
                     </ul>
+                  )}
+
+                  {showPrepopulatedTasks && (
+                    <div style={styles.taskPickerCard} aria-label="Pre-populated task list">
+                      <div style={styles.invitationDetailsHeader}>
+                        <strong style={{ fontSize: '14px' }}>Pre-populated Wedding Tasks</strong>
+                        <button
+                          type="button"
+                          style={styles.closeBtn}
+                          onClick={() => setShowPrepopulatedTasks(false)}
+                        >
+                          Close
+                        </button>
+                      </div>
+
+                      {prepopulatedLoading ? (
+                        <p style={styles.subtitle}>Loading task list...</p>
+                      ) : prepopulatedError ? (
+                        <p style={{ color: 'crimson', margin: 0, fontSize: '13px' }}>
+                          {prepopulatedError}
+                        </p>
+                      ) : (
+                        <ul style={styles.taskPickerList}>
+                          {prepopulatedTasks.map((task) => (
+                            <li key={task.id} style={styles.taskPickerItem}>
+                              <span>{task.title}</span>
+                              <button
+                                type="button"
+                                style={styles.addTaskBtn}
+                                onClick={() => handleAddPrepopulatedTask(task)}
+                              >
+                                Add
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {taskActionMessage && (
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: '13px',
+                            color: taskActionError ? 'crimson' : '#4f46e5',
+                          }}
+                        >
+                          {taskActionMessage}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -605,11 +736,71 @@ const styles = {
     paddingTop: '14px',
     borderTop: '1px solid #f0ece6',
   },
+  sectionHeaderRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '10px',
+  },
   sectionTitle: {
     fontSize: '16px',
     fontWeight: '600',
     color: '#1a1a2e',
     margin: 0,
+  },
+  plusBtn: {
+    width: '32px',
+    height: '32px',
+    borderRadius: '999px',
+    border: 'none',
+    background: '#4f46e5',
+    color: '#ffffff',
+    fontSize: '20px',
+    fontWeight: '600',
+    lineHeight: '1',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  taskPickerCard: {
+    background: '#faf8f5',
+    border: '1px solid #ece6de',
+    borderRadius: '10px',
+    padding: '14px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+    marginTop: '6px',
+  },
+  taskPickerList: {
+    listStyle: 'none',
+    padding: 0,
+    margin: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+  },
+  taskPickerItem: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '10px',
+    background: '#ffffff',
+    border: '1px solid #ece6de',
+    borderRadius: '8px',
+    padding: '8px 12px',
+    fontSize: '14px',
+  },
+  addTaskBtn: {
+    padding: '4px 10px',
+    background: '#eef2ff',
+    color: '#4f46e5',
+    border: '1px solid #c7d2fe',
+    borderRadius: '6px',
+    fontSize: '12px',
+    fontWeight: '600',
+    cursor: 'pointer',
   },
   tabBar: {
     display: 'flex',
