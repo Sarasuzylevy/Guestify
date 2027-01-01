@@ -50,7 +50,7 @@ class UserCredentials(BaseModel):
 
 
 class RsvpUpdateRequest(BaseModel):
-    rsvp_status: str
+    status: str
 
 
 class TaskCreate(BaseModel):
@@ -117,17 +117,17 @@ def login(credentials: UserCredentials):
 
 
 @app.patch("/api/invitations/{invitation_id}/rsvp")
-def update_rsvp_status(invitation_id: str, payload: RsvpUpdateRequest):
-    new_status = payload.rsvp_status.strip().lower()
+def update_status(invitation_id: str, payload: RsvpUpdateRequest):
+    new_status = payload.status.strip().lower()
     if new_status not in ALLOWED_RSVP_STATUSES:
         raise HTTPException(
             status_code=400,
-            detail="Invalid rsvp_status. Allowed values: confirmed, declined, maybe, pending",
+            detail="Invalid status. Allowed values: confirmed, declined, maybe, pending",
         )
 
     existing = (
         supabase.table("invitations")
-        .select("id, rsvp_status")
+        .select("id, status")
         .eq("id", invitation_id)
         .execute()
     )
@@ -137,7 +137,7 @@ def update_rsvp_status(invitation_id: str, payload: RsvpUpdateRequest):
     try:
         updated = (
             supabase.table("invitations")
-            .update({"rsvp_status": new_status})
+            .update({"status": new_status})
             .eq("id", invitation_id)
             .execute()
         )
