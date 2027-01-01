@@ -1,4 +1,5 @@
-﻿import os
+
+import os
 import smtplib
 import uuid
 from datetime import datetime, timezone
@@ -82,6 +83,9 @@ def register(credentials: UserCredentials):
         .execute()
     )
     user_id = inserted.data[0]["id"] if inserted.data else None
+    if user_id:
+        seed_user_workspace(supabase, user_id)
+
     return {"message": "Registration successful", "user_id": user_id}
 
 
@@ -109,16 +113,57 @@ def login(credentials: UserCredentials):
     return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
 
 
-@app.get("/api/tasks")
-def list_user_tasks(user_id: str = Query(...)):
-    owner_id = require_user_id(user_id)
+@app.get("/api/tasks/prepopulated")
+def list_prepopulated_tasks():
     result = (
-        supabase.table("user_tasks")
-        .select("id, user_id, title, category, is_completed, sort_order")
-        .eq("user_id", owner_id)
+        supabase.table("services")
+        .select("id, name, sort_order")
         .order("sort_order")
         .execute()
     )
+    return {
+        "tasks": [
+            {
+                "id": row["id"],
+                "title": row["name"],
+                "category": "Wedding Services",
+                "sort_order": row.get("sort_order", 0),
+            }
+            for row in (result.data or [])
+        ]
+    }
+
+
+@app.get("/api/tasks/categories")
+def list_task_categories(user_id: str = Query(...)):
+    owner_id = require_user_id(user_id)
+    result = (
+        supabase.table("user_tasks")
+        .select("category")
+        .eq("user_id", owner_id)
+        .execute()
+    )
+    categories = sorted({row["category"] for row in (result.data or []) if row.get("category")})
+    return {"categories": categories}
+
+
+@app.get("/api/tasks")
+def list_user_tasks(
+    user_id: str = Query(...),
+    category: str | None = Query(default=None),
+):
+    owner_id = require_user_id(user_id)
+    query = (
+        supabase.table("user_tasks")
+        .select("id, user_id, title, category, is_completed, sort_order")
+        .eq("user_id", owner_id)
+    )
+
+    cleaned_category = (category or "").strip()
+    if cleaned_category and cleaned_category.lower() != "all":
+        query = query.eq("category", cleaned_category)
+
+    result = query.order("sort_order").execute()
     return {"tasks": result.data}
 
 
@@ -188,27 +233,6 @@ def delete_user_task(task_id: int, user_id: str = Query(...)):
     )
     return {"message": "Task deleted"}
 
-@app.post("/api/register")
-def register(credentials: UserCredentials):
-    email = credentials.email.strip().lower()
-    password = credentials.password
-
-    existing = supabase.table("users").select("id").eq("email", email).execute()
-    if existing.data:
-        raise HTTPException(status_code=400, detail="Email address is already registered")
-
-    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-    inserted = (
-        supabase.table("users")
-        .insert({"email": email, "password_hash": password_hash})
-        .execute()
-    )
-    user_id = inserted.data[0]["id"] if inserted.data else None
-    if user_id:
-        seed_user_workspace(supabase, user_id)
-
-    return {"message": "Registration successful", "user_id": user_id}
 
 @app.get("/api/services")
 def list_services():
@@ -231,7 +255,6 @@ class VendorForm(BaseModel):
 def _official_service_ids() -> set[int]:
     result = supabase.table("services").select("id").execute()
     return {row["id"] for row in result.data}
-
 
 @app.get("/api/vendors/me")
 def get_my_vendor(user_id: str):
@@ -313,6 +336,9 @@ def list_vendors_for_service(service_id: int):
             for row in result.data
         ]
     }
+
+
+
 class VendorEligibilityRequest(BaseModel):
     user_id: str
     initialize_draft: bool = True
