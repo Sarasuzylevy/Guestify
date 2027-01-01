@@ -132,10 +132,10 @@ def get_pending_invitations(authorization: str | None = Header(default=None)):
     response = (
         supabase.table("invitations")
         .select(
-            "id, wedding_id, rsvp_status, "
+            "id, wedding_id, status, "
             "weddings(id, couple_names, wedding_date, city, venue_name)"
         )
-        .eq("rsvp_status", "pending")
+        .eq("status", "pending")
         .or_(f"guest_uid.eq.{user_id},guest_email.eq.{user_email}")
         .execute()
     )
@@ -145,7 +145,7 @@ def get_pending_invitations(authorization: str | None = Header(default=None)):
         {
             "id": row["id"],
             "weddingId": row["wedding_id"],
-            "status": row["rsvp_status"],
+            "status": row["status"],
             "wedding": {
                 "id": row["weddings"]["id"],
                 "coupleNames": row["weddings"]["couple_names"],
@@ -206,14 +206,14 @@ def update_invitation_rsvp(
 
     update_res = (
         supabase.table("invitations")
-        .update({"rsvp_status": next_status})
+        .update({"status": next_status})
         .eq("id", invitation_id)
         .execute()
     )
 
     return {
         "id": invitation_id,
-        "rsvp_status": next_status,
+        "status": next_status,
         "data": update_res.data[0] if update_res.data else None,
     }
 
