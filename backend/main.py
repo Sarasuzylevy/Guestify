@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 ﻿import os
-=======
-import os
->>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0
 import smtplib
 from email.message import EmailMessage
 from workspace_seed import seed_user_workspace
@@ -175,6 +171,18 @@ def create_user_task(payload: TaskCreate):
     if not title:
         raise HTTPException(status_code=400, detail="Task title is required")
 
+    official = supabase.table("services").select("name").execute()
+    allowed_titles = {
+        row["name"].strip().lower()
+        for row in (official.data or [])
+        if row.get("name")
+    }
+    if title.lower() not in allowed_titles:
+        raise HTTPException(
+            status_code=400,
+            detail="Only tasks from the official pre-populated list can be added",
+        )
+
     inserted = (
         supabase.table("user_tasks")
         .insert({
@@ -337,8 +345,5 @@ def list_vendors_for_service(service_id: int):
             }
             for row in result.data
         ]
-<<<<<<< HEAD
     }
-=======
     }
->>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0

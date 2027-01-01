@@ -29,12 +29,13 @@ function App() {
   const [showInvitationDetails, setShowInvitationDetails] = useState(false);
   const invitationDetailsRef = useRef(null);
 
-  // User Story #22: Pre-populated task list opened via "+" button
+  // User Story #22 & #23: Pre-populated task list opened via "+" button (restricted to official list)
   const [showPrepopulatedTasks, setShowPrepopulatedTasks] = useState(false);
   const [prepopulatedTasks, setPrepopulatedTasks] = useState([]);
   const [prepopulatedLoading, setPrepopulatedLoading] = useState(false);
   const [prepopulatedError, setPrepopulatedError] = useState('');
   const [taskActionMessage, setTaskActionMessage] = useState('');
+  const [taskActionError, setTaskActionError] = useState(false);
 
   useEffect(() => {
     writeAuthSession(auth);
@@ -109,6 +110,7 @@ function App() {
     const nextState = !showPrepopulatedTasks;
     setShowPrepopulatedTasks(nextState);
     setTaskActionMessage('');
+    setTaskActionError(false);
 
     if (!nextState) return;
 
@@ -133,6 +135,7 @@ function App() {
   const handleAddPrepopulatedTask = async (task) => {
     if (!auth?.userId) return;
     setTaskActionMessage('');
+    setTaskActionError(false);
 
     try {
       const response = await fetch(`${SERVER_URL}/api/tasks`, {
@@ -144,9 +147,18 @@ function App() {
           category: task.category || 'Wedding Services',
         }),
       });
-      if (!response.ok) throw new Error();
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTaskActionError(true);
+        setTaskActionMessage(data.detail || `Unable to add "${task.title}".`);
+        return;
+      }
+
+      setTaskActionError(false);
       setTaskActionMessage(`"${task.title}" added to your task list.`);
     } catch {
+      setTaskActionError(true);
       setTaskActionMessage(`Unable to add "${task.title}".`);
     }
   };
@@ -168,6 +180,7 @@ function App() {
     setPrepopulatedTasks([]);
     setPrepopulatedError('');
     setTaskActionMessage('');
+    setTaskActionError(false);
     setMode('login');
   };
 
@@ -572,7 +585,13 @@ function App() {
                       )}
 
                       {taskActionMessage && (
-                        <p style={{ margin: 0, fontSize: '13px', color: '#4f46e5' }}>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: '13px',
+                            color: taskActionError ? 'crimson' : '#4f46e5',
+                          }}
+                        >
                           {taskActionMessage}
                         </p>
                       )}
