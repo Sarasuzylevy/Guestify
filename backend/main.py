@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 ﻿import os
-=======
-import os
->>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0
 import smtplib
 from email.message import EmailMessage
 from workspace_seed import seed_user_workspace
@@ -35,6 +31,8 @@ supabase_url = os.getenv("SUPABASE_URL", "")
 supabase_key = os.getenv("SUPABASE_KEY", "")
 supabase: Client = create_client(supabase_url, supabase_key)
 
+ALLOWED_RSVP_STATUSES = {"confirmed", "declined", "maybe", "pending"}
+
 INVALID_CREDENTIALS_DETAIL = "Invalid email or password"
 
 
@@ -49,6 +47,10 @@ def unauthorized_login_error() -> HTTPException:
 class UserCredentials(BaseModel):
     email: str
     password: str
+
+
+class RsvpUpdateRequest(BaseModel):
+    rsvp_status: str
 
 
 class TaskCreate(BaseModel):
@@ -112,6 +114,46 @@ def login(credentials: UserCredentials):
         raise unauthorized_login_error()
 
     return {"message": "Login successful", "user_id": user["id"], "email": user["email"]}
+
+
+@app.patch("/api/invitations/{invitation_id}/rsvp")
+def update_rsvp_status(invitation_id: str, payload: RsvpUpdateRequest):
+    new_status = payload.rsvp_status.strip().lower()
+    if new_status not in ALLOWED_RSVP_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid rsvp_status. Allowed values: confirmed, declined, maybe, pending",
+        )
+
+    existing = (
+        supabase.table("invitations")
+        .select("id, rsvp_status")
+        .eq("id", invitation_id)
+        .execute()
+    )
+    if not existing.data:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+
+    try:
+        updated = (
+            supabase.table("invitations")
+            .update({"rsvp_status": new_status})
+            .eq("id", invitation_id)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update RSVP status",
+        ) from exc
+
+    if not updated.data:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+
+    return {
+        "message": "RSVP status updated successfully",
+        "invitation": updated.data[0],
+    }
 
 
 @app.get("/api/tasks/prepopulated")
@@ -337,8 +379,4 @@ def list_vendors_for_service(service_id: int):
             }
             for row in result.data
         ]
-<<<<<<< HEAD
     }
-=======
-    }
->>>>>>> 06970d0d947e33aa423130676d8d1e588be1c0e0
