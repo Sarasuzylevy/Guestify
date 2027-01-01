@@ -1,4 +1,7 @@
-﻿import os
+﻿
+import os
+import re
+from urllib.parse import urlparse
 import smtplib
 from email.message import EmailMessage
 from workspace_seed import seed_user_workspace
@@ -253,11 +256,17 @@ def list_services():
     )
     return {"services": result.data}
 
+EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+PHONE_REGEX = re.compile(r"^[+\d\s\-()]{7,20}$")
+
 
 class VendorForm(BaseModel):
     user_id: str
     business_name: str
     area: str
+    phone: str = ""
+    email: str = ""
+    instagram_url: str = ""
     service_ids: list[int]
 
 
@@ -271,7 +280,7 @@ def get_my_vendor(user_id: str):
     owner_id = require_user_id(user_id)
     vendor = (
         supabase.table("vendors")
-        .select("id, business_name, area")
+        .select("id, business_name, area, phone, email, instagram_url")
         .eq("owner_user_id", owner_id)
         .execute()
     )
@@ -294,10 +303,26 @@ def save_vendor(form: VendorForm):
     owner_id = require_user_id(form.user_id)
     business_name = form.business_name.strip()
     area = form.area.strip()
+    phone = form.phone.strip()
+    email = form.email.strip()
+    instagram_url = form.instagram_url.strip()
     service_ids = sorted(set(form.service_ids))
 
     if len(business_name) < 2 or len(area) < 2:
         raise HTTPException(status_code=400, detail="Business name and area are required")
+    if not phone or not PHONE_REGEX.match(phone):
+        raise HTTPException(status_code=400, detail="Please enter a valid phone number")
+    if not email or not EMAIL_REGEX.match(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address")
+    if instagram_url:
+        parsed = urlparse(instagram_url)
+        is_http = parsed.scheme in ("http", "https")
+        is_instagram = "instagram.com" in (parsed.netloc or "").lower()
+        if not is_http or not is_instagram:
+            raise HTTPException(
+                status_code=400,
+                detail="Please enter a valid Instagram URL (e.g. https://instagram.com/yourbusiness)",
+            )
     if not service_ids:
         raise HTTPException(status_code=400, detail="Please select at least one service")
     if not set(service_ids) <= _official_service_ids():
@@ -313,6 +338,9 @@ def save_vendor(form: VendorForm):
                 "p_owner_user_id": owner_id,
                 "p_business_name": business_name,
                 "p_area": area,
+                "p_phone": phone,
+                "p_email": email,
+                "p_instagram_url": instagram_url,
                 "p_service_ids": service_ids,
             },
         ).execute()
@@ -345,5 +373,6 @@ def list_vendors_for_service(service_id: int):
             }
             for row in result.data
         ]
+
     }
-    }
+
